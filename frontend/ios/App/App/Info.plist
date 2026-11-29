@@ -12,6 +12,8 @@
 	</array>
 	<key>CFBundleDisplayName</key>
 	<string>안암3교시</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>NSCameraUsageDescription</key>
 	<string>톡방·추억에 올릴 사진을 찍을 때 카메라를 써요.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

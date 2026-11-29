@@ -59,7 +59,8 @@ public class LocalFileController {
             return ResponseEntity.notFound().build();
         }
         String key = kind + "/" + meetupId + "/" + name;
-        if (!PhotoKeys.isValid(key) || !local.verify("GET", key, exp, "", sig)) {
+        boolean backup = BackupKeys.isValid(key);
+        if (!(PhotoKeys.isValid(key) || backup) || !local.verify("GET", key, exp, "", sig)) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
         }
         var file = local.read(key);
@@ -67,7 +68,7 @@ public class LocalFileController {
             return ResponseEntity.notFound().build();
         }
         return ResponseEntity.ok()
-                .contentType(MediaType.parseMediaType(PhotoKeys.contentTypeOf(key)))
+                .contentType(MediaType.parseMediaType(backup ? "application/zip" : PhotoKeys.contentTypeOf(key)))
                 .cacheControl(CacheControl.maxAge(Duration.ofHours(6)).cachePrivate())
                 .body(Files.readAllBytes(file.get()));
     }

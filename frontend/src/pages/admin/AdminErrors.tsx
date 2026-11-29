@@ -6,6 +6,7 @@ import { Button, EmptyState, ErrorState, Segmented, Spinner } from '../../compon
 import { cardClass } from '../../components/styles'
 import { useToast } from '../../components/toastContext'
 import { formatDateTime, formatRelative } from '../../lib/time'
+import { BackupCard } from './AdminBackups'
 
 const SOURCE: Record<ErrorSource, { label: string; Icon: typeof Server }> = {
   SERVER: { label: '서버', Icon: Server },
@@ -78,6 +79,8 @@ export function Errors() {
   const items = show === 'open' ? errors.data.items.filter((e) => !e.resolved) : errors.data.items
   return (
     <div className="flex flex-col gap-4">
+      <BackupCard />
+      <h2 className="mt-2 text-[19px] font-extrabold tracking-[-0.02em] text-ink">오류 기록</h2>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Segmented
           label="오류 보기"

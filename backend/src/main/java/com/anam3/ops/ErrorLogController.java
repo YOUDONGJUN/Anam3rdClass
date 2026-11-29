@@ -24,19 +24,22 @@ import com.anam3.ops.ErrorLogService.Source;
 
 /**
  * 화면 오류 받기(로그인 전에도 — 첫 화면에서 날 수 있어서, IP 마다 횟수 제한)와
- * 대학원장의 오류 기록 · 운영 지표 보기 (SecurityConfig: /api/admin/errors · /api/admin/metrics 는 대학원장만)
+ * 대학원장의 오류 기록 · 운영 지표 · DB 백업 (SecurityConfig: /api/admin/errors · metrics · backups 는 대학원장만)
  */
 @RestController
 public class ErrorLogController {
 
     private final ErrorLogService errors;
     private final MetricsService metrics;
+    private final DbBackupService backups;
     private final RateLimiter perIp;
     private final Clock clock;
 
-    public ErrorLogController(ErrorLogService errors, MetricsService metrics, RateLimits limits, Clock clock) {
+    public ErrorLogController(ErrorLogService errors, MetricsService metrics, DbBackupService backups,
+            RateLimits limits, Clock clock) {
         this.errors = errors;
         this.metrics = metrics;
+        this.backups = backups;
         this.perIp = limits.create(30, Duration.ofMinutes(10));
         this.clock = clock;
     }
@@ -72,6 +75,18 @@ public class ErrorLogController {
     @GetMapping("/api/admin/metrics")
     public MetricsService.Metrics metrics() {
         return metrics.metrics();
+    }
+
+    /** DB 백업 목록 (내려받기 주소 포함, 대학원장) */
+    @GetMapping("/api/admin/backups")
+    public DbBackupService.BackupList backups() {
+        return backups.list();
+    }
+
+    /** 지금 백업 (10분에 한 번) */
+    @PostMapping("/api/admin/backups")
+    public DbBackupService.BackupList backupNow() {
+        return backups.backupNow();
     }
 
     @PostMapping("/api/admin/errors/resolve-all")

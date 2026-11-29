@@ -40,22 +40,28 @@ Render 무료 플랜은 SMTP 포트(25·465·587)를 막아서, 메일을 보내
 
 ## DB 백업
 
-[`.github/workflows/db-backup.yml`](../.github/workflows/db-backup.yml)이 매주 일요일 새벽 4시(한국 시간)에 운영 DB를 떠서 암호화해 Actions 결과물로 30일 둬요.
-저장소 Settings › Secrets and variables › Actions 에 두 값을 넣어야 돌아요 (없으면 건너뛰어요).
+서버가 **매일 새벽 5시(한국 시간)** 에 모든 표를 CSV 로 떠서 zip 하나로 묶어 사진 저장소(R2)의 `backups/db/` 에 올려요. 14일이 지난 백업은 지워요.
+따로 넣을 비밀 값은 없어요 — 서버가 이미 가진 DB 연결과 R2 키를 써요 ([`DbBackupService`](../backend/src/main/java/com/anam3/ops/DbBackupService.java)).
 
-| 이름 | 내용 |
-|---|---|
-| `DATABASE_URL` | Render 의 `DATABASE_URL`과 같은 값 |
-| `BACKUP_PASSPHRASE` | 백업을 잠그는 비밀번호. 잃어버리면 백업을 못 풀어요 — 따로 적어 두세요 |
+- 대학원장: 관리 › **운영** 에서 마지막 백업 시각 · 내려받기 · [지금 백업] (10분에 한 번)
+- R2 설정이 없으면(서버 폴더 저장소) 다시 배포할 때 백업이 사라져요 — 운영 화면에 경고가 떠요
+- 백업이 실패하면 오류 기록에 "작업: DB 백업"으로 남아요
 
-Actions › DB 백업 › Run workflow 로 바로 떠 볼 수도 있어요. 푸는 법:
+복구 (새 DB 에):
 
-```bash
-gpg --batch --pinentry-mode loopback --passphrase '<BACKUP_PASSPHRASE>' -d anam3-YYYYMMDD-HHMM.sql.gz.gpg | gunzip > backup.sql
-psql "<복구할 DB 주소>" -f backup.sql
+1. 빈 DB 를 만들고 이 서버를 그 `DATABASE_URL` 로 한 번 띄운다 → 표가 백업과 같은 버전까지 만들어진다 (`_backup.txt` 의 `flyway_version`)
+2. zip 을 풀고, `psql` 로 그 DB 에 들어가 표마다 넣는다 (외래 키 순서 상관없이):
+
+```sql
+SET session_replication_role = replica;  -- 넣는 동안 외래 키 검사를 끈다
+\copy members FROM 'members.csv' WITH (FORMAT csv, HEADER true)
+-- … 다른 표도 같은 방식 (flyway_schema_history 는 건너뛴다)
+SET session_replication_role = origin;
+-- 번호 이어 붙이기: 표마다
+SELECT setval(pg_get_serial_sequence('members', 'id'), COALESCE(MAX(id), 1)) FROM members;
 ```
 
-Neon 자체의 되돌리기(지난 시점으로 복구)도 있어요 — Neon 콘솔 › Branches › Restore. 무료 플랜은 되돌릴 수 있는 기간이 짧으니, 오래 보관할 것은 위 백업으로 둬요.
+Neon 자체의 되돌리기(지난 시점으로 복구)도 있어요 — Neon 콘솔 › Branches › Restore. 짧은 기간 안의 실수는 이쪽이 더 빨라요.
 
 ## 앱
 

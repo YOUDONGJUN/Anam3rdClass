@@ -5,6 +5,7 @@ import { api, setToken } from './client'
 import type {
   About,
   AdminMetrics,
+  DbBackupList,
   HandStatus,
   MeetupQuestions,
   AdminAction,
@@ -663,6 +664,24 @@ export function useAdminMetrics(enabled = true) {
     queryFn: () => api<AdminMetrics>('/api/admin/metrics'),
     enabled,
     staleTime: 5 * 60_000,
+  })
+}
+
+/** DB 백업 목록 (대학원장 전용) */
+export function useAdminBackups(enabled = true) {
+  return useQuery({
+    queryKey: [...keys.admin, 'backups'],
+    queryFn: () => api<DbBackupList>('/api/admin/backups'),
+    enabled,
+  })
+}
+
+/** 지금 백업 (10분에 한 번) */
+export function useBackupNow() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => api<DbBackupList>('/api/admin/backups', { method: 'POST' }),
+    onSuccess: (list) => qc.setQueryData([...keys.admin, 'backups'], list),
   })
 }
 

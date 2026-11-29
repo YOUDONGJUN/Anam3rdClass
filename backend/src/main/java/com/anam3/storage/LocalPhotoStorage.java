@@ -62,6 +62,23 @@ public class LocalPhotoStorage implements PhotoStorage {
         }
     }
 
+    @Override
+    public void put(String key, Path source, String contentType) {
+        Path file = file(key);
+        try {
+            Files.createDirectories(file.getParent());
+            Files.copy(source, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    /** 폴더는 내 PC·테스트용 (운영 서버에서는 다시 배포하면 사라진다) */
+    @Override
+    public boolean durable() {
+        return false;
+    }
+
     /** 서명이 맞고 기한 안인지 */
     boolean verify(String method, String key, long exp, String contentType, String sig) {
         if (sig == null || clock.instant().getEpochSecond() > exp) {
@@ -88,7 +105,7 @@ public class LocalPhotoStorage implements PhotoStorage {
     }
 
     private Path file(String key) {
-        if (!PhotoKeys.isValid(key)) {
+        if (!PhotoKeys.isValid(key) && !BackupKeys.isValid(key)) {
             throw new IllegalArgumentException("bad key");
         }
         Path file = root.resolve(key).normalize();

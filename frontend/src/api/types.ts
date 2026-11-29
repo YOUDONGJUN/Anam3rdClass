@@ -1037,3 +1037,23 @@ export interface AdminMetrics {
   gatherRate: number | null
   totalMembers: number
 }
+
+// ---------------- DB 백업 (대학원장) ----------------
+
+export interface DbBackup {
+  id: number
+  key: string
+  createdAt: string
+  sizeBytes: number
+  tableCount: number
+  rowCount: number
+  /** 내려받기 주소 (몇 시간 동안만) */
+  downloadUrl: string
+}
+
+export interface DbBackupList {
+  items: DbBackup[]
+  /** 다시 배포해도 남는 저장소(R2)인지 */
+  durable: boolean
+  lastAt: string | null
+}

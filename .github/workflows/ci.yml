@@ -87,6 +87,8 @@ jobs:
           DATABASE_URL: postgresql://anam3:anam3@localhost:5432/anam3?sslmode=disable
           JWT_SECRET: ci-postgres-check-secret-0123456789abcdef
           OWNER_EMAIL: owner@korea.ac.kr
+          # 뜨자마자 DB 백업을 한 번 (PostgreSQL 에서 백업 SQL 이 도는지)
+          APP_BACKUP_ON_START: 'true'
         run: |
           java -jar target/anam3.jar > app.log 2>&1 &
           pid=$!
@@ -94,6 +96,8 @@ jobs:
             if curl -fsS http://localhost:8080/api/health > /dev/null 2>&1; then
               echo "PostgreSQL 로 서버가 떴어요"
               grep -E "Successfully applied|Schema .* is up to date" app.log || true
+              for j in $(seq 1 30); do grep -q "DB 백업을 올렸습니다" app.log && break; sleep 1; done
+              if ! grep -E "DB 백업을 올렸습니다" app.log; then echo "DB 백업이 되지 않았어요"; tail -80 app.log; kill $pid; exit 1; fi
               kill $pid
               exit 0
             fi

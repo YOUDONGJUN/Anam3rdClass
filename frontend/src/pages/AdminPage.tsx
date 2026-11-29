@@ -62,12 +62,12 @@ export function AdminPage() {
             { value: 'members', label: '원우' },
             { value: 'meetups', label: '3교시' },
             { value: 'schools', label: '학교' },
-            // 후기 통계 · 조치 기록 · 오류는 대학원장만
+            // 후기 통계 · 조치 기록 · 운영(백업 · 오류)은 대학원장만
             ...(owner
               ? [
                   { value: 'stats' as const, label: '통계' },
                   { value: 'actions' as const, label: '기록' },
-                  { value: 'errors' as const, label: openErrors > 0 ? `오류 ${openErrors}` : '오류' },
+                  { value: 'errors' as const, label: openErrors > 0 ? `운영 ${openErrors}` : '운영' },
                 ]
               : []),
           ]}

@@ -316,6 +316,11 @@ public class Member {
         }
     }
 
+    /** 다른 기기에서 모두 로그아웃: 지금까지 받은 로그인 토큰을 모두 끊는다 (이 기기는 새 토큰을 받는다) */
+    public void revokeLogins() {
+        this.tokenVersion++;
+    }
+
     public int getTokenVersion() {
         return tokenVersion;
     }

@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
-import { BellOff, Moon } from 'lucide-react'
+import { BellOff, BellRing, Moon, Share } from 'lucide-react'
 import { usePushSettings } from '../api/queries'
 import type { PushType } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
 import { isStaff } from '../lib/person'
 import { enablePush, isApp, pushPermission, sendPushToken, type PushState } from '../lib/native'
+import { disableWebPush, enableWebPush, isWebPushOn, webPushState, type WebPushState } from '../lib/webPush'
 import { SERVICE } from '../lib/credit'
 import { Button } from './ui'
 import { cardClass } from './styles'
@@ -21,31 +22,46 @@ const ITEMS: Array<{ type: PushType; label: string; hint: string; staffHint?: st
   { type: 'CHANGED', label: '시간·장소 변경 · 취소', hint: '참여한 3교시가 바뀌거나 취소되면' },
   { type: 'SPOT', label: '빈자리', hint: '자리 나면 알림을 신청한 3교시에 자리가 나면' },
   { type: 'SETTLE', label: '정산', hint: '정산 요청·다시 알리기, 내가 계산한 정산이 끝나면' },
+  { type: 'QUESTION', label: '질문 · 답', hint: '내가 연 3교시에 질문이 오거나, 내 질문에 답이 오면' },
+  { type: 'SERIES', label: '정기 3교시', hint: '매주 여는 내 3교시의 이번 주 회차가 열리면' },
+  { type: 'HAND', label: '오늘 한잔? 손들기', hint: '손든 원우가 다 모이거나, 손든 원우가 3교시를 열면' },
+  { type: 'MET', label: '함께했던 원우의 새 3교시', hint: '한 번 모였던 원우가 3교시를 열면 (새 3교시 알림을 꺼도 받아요)' },
   { type: 'SCHOOL', label: '새 우리 학교 3교시', hint: '우리 학교 3교시가 열리면 (우리 기수만 3교시는 그 기수에게만)' },
   { type: 'FEDERATION', label: '새 연합 3교시', hint: '연합 3교시가 열리면' },
   { type: 'NOTICE', label: '새 공지', hint: '교수·대학원장이 올린 공지' },
   { type: 'REPORT', label: '신고', hint: '내가 한 신고를 처리하면', staffHint: '새 신고, 내가 한 신고의 처리 결과' },
 ]
 
-/** 앱 알림 켜고 끄기 (앱에서만 보인다) */
+/** 앱: 이 폰 알림 권한. 웹: 이 브라우저가 구독 중인지 */
+type Permission = PushState | 'web-off' | 'web-ios' | 'web-denied'
+
+function fromWeb(state: WebPushState, on: boolean): Permission {
+  if (state === 'unsupported') return 'unavailable'
+  if (state === 'ios-install') return 'web-ios'
+  if (state === 'denied') return 'web-denied'
+  return state === 'granted' && on ? 'granted' : 'web-off'
+}
+
+/** 알림 켜고 끄기: 앱은 이 폰, 웹은 이 브라우저(웹 푸시) */
 export function PushSettings() {
   const { member, updateMember } = useAuth()
   const save = usePushSettings()
   const toast = useToast()
-  const [permission, setPermission] = useState<PushState | null>(null)
+  const [permission, setPermission] = useState<Permission | null>(null)
+  const [busy, setBusy] = useState(false)
 
   useEffect(() => {
-    if (!isApp) return
     let alive = true
-    pushPermission()
-      .then((p) => alive && setPermission(p))
-      .catch(() => alive && setPermission('unavailable'))
+    const check: Promise<Permission> = isApp
+      ? pushPermission()
+      : isWebPushOn().then((on) => fromWeb(webPushState(), on))
+    check.then((p) => alive && setPermission(p)).catch(() => alive && setPermission('unavailable'))
     return () => {
       alive = false
     }
   }, [])
 
-  if (!isApp || !member || permission === null || permission === 'unavailable') return null
+  if (!member || permission === null || permission === 'unavailable') return null
   const off = new Set(member.pushOff)
   const staff = isStaff(member.role)
 
@@ -78,12 +94,73 @@ export function PushSettings() {
     if (state === 'denied') toast.show(`휴대폰 설정 › 애플리케이션 › ${SERVICE} › 알림에서 켜 주세요`)
   }
 
+  async function turnOnWeb() {
+    setBusy(true)
+    try {
+      const state = await enableWebPush()
+      setPermission(fromWeb(state, state === 'granted'))
+      if (state === 'granted') toast.show('이 브라우저로 알림을 보내 드릴게요')
+      else if (state === 'denied') toast.show('브라우저가 알림을 막았어요. 주소창 옆 자물쇠 › 알림에서 허용해 주세요')
+    } catch {
+      toast.show('알림을 켜지 못했어요. 잠시 후 다시 시도해 주세요', 'error')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function turnOffWeb() {
+    setBusy(true)
+    await disableWebPush().catch(() => {})
+    setBusy(false)
+    setPermission('web-off')
+    toast.show('이 브라우저로는 알림을 보내지 않아요. 알림함에는 계속 쌓여요')
+  }
+
+  if (permission === 'web-off' || permission === 'web-ios' || permission === 'web-denied') {
+    return (
+      <section className={`${cardClass} flex flex-col gap-3 px-5 py-5`}>
+        <div>
+          <h2 className="text-[17px] font-extrabold text-ink">알림</h2>
+          <p className="mt-0.5 text-sm text-ink-3">
+            성사 · 시간 변경 · 톡 · 새 3교시를 이 브라우저로 바로 알려 드려요. 알림함에는 늘 쌓여요.
+          </p>
+        </div>
+        {permission === 'web-ios' ? (
+          <div className="flex flex-col gap-2 rounded-xl bg-surface-2 px-4 py-4 text-[14px] leading-relaxed text-ink-2">
+            <p className="flex items-center gap-2 text-[15px] font-semibold text-ink">
+              <BellRing className="size-5 shrink-0 text-ink-3" aria-hidden />
+              아이폰은 홈 화면에 추가하면 알림을 받아요
+            </p>
+            <ol className="list-decimal pl-5">
+              <li>
+                사파리 아래 <Share className="inline size-4 align-[-3px]" aria-label="공유" /> 공유 버튼 ›{' '}
+                <b className="font-semibold text-ink">홈 화면에 추가</b>
+              </li>
+              <li>홈 화면의 {SERVICE}을 열고 내 정보에서 알림 켜기</li>
+            </ol>
+          </div>
+        ) : permission === 'web-denied' ? (
+          <p className="flex items-start gap-2 rounded-xl bg-surface-2 px-4 py-4 text-[14px] leading-snug text-ink-2">
+            <BellOff className="mt-0.5 size-5 shrink-0 text-ink-3" aria-hidden />
+            <span>브라우저가 알림을 막았어요. 주소창 옆 자물쇠(사이트 설정) › 알림을 허용으로 바꾼 뒤 새로고침해 주세요.</span>
+          </p>
+        ) : (
+          <Button onClick={() => void turnOnWeb()} disabled={busy}>
+            <BellRing className="size-5" aria-hidden />이 브라우저로 알림 받기
+          </Button>
+        )}
+      </section>
+    )
+  }
+
   return (
     <section className={`${cardClass} flex flex-col gap-3 px-5 py-5`}>
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 className="text-[17px] font-extrabold text-ink">알림</h2>
-          <p className="mt-0.5 text-sm text-ink-3">이 폰으로 받을 알림을 골라요. 꺼도 알림함에는 남아요.</p>
+          <p className="mt-0.5 text-sm text-ink-3">
+            {isApp ? '이 폰으로' : '앱 · 브라우저로'} 받을 알림을 골라요. 꺼도 알림함에는 남아요.
+          </p>
         </div>
         {permission !== 'denied' && (
           <button
@@ -135,6 +212,16 @@ export function PushSettings() {
             새 3교시·새 공지·정산 알림은 밤 12시~아침 8시에 쉬었다가 아침 8시에 보내요. 내 3교시 알림은 밤에도 바로 가요.
           </span>
         </p>
+      )}
+      {!isApp && permission === 'granted' && (
+        <button
+          type="button"
+          className="hit self-start text-sm font-semibold text-ink-3 underline underline-offset-2"
+          onClick={() => void turnOffWeb()}
+          disabled={busy}
+        >
+          이 브라우저로는 알림 그만 받기
+        </button>
       )}
     </section>
   )

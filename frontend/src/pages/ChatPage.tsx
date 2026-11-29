@@ -7,6 +7,8 @@ import {
   BellOff,
   ChevronLeft,
   ChevronUp,
+  AtSign,
+  ChartColumn,
   ImagePlus,
   Info,
   Keyboard,
@@ -17,7 +19,9 @@ import {
 } from 'lucide-react'
 import { ApiError } from '../api/client'
 import { useChatRoom } from '../api/chat'
-import { useMeetupMemories } from '../api/queries'
+import { useMeetup, useMeetupMemories } from '../api/queries'
+import { PollSheet } from '../components/chat/PollSheet'
+import { mentionQuery, mentionRefsIn, type MentionPick } from '../lib/chat'
 import type { ChatMessage, ChatQuote, ReactionKind } from '../api/types'
 import { ChatBubble, PendingBubble } from '../components/chat/ChatBubble'
 import { MessageMenu } from '../components/chat/MessageMenu'
@@ -90,6 +94,60 @@ const NOOP = () => {}
  * 3교시 톡방: 지금 함께하는 원우끼리. 글 · 사진(30일 보관) · 이모티콘을 주고받고, 답장 · 공감 · 톡방 공지가 있다.
  * 새 메시지는 실시간으로 오고, 보고 있는 동안은 폰 알림이 울리지 않는다.
  */
+/** "@"로 부를 원우 고르기 (입력창 위) */
+function MentionList({
+  people,
+  onPick,
+  onClose,
+}: {
+  people: Array<{ name: string; ref: number | null; cohortLabel: string; departmentLabel: string | null }>
+  onPick: (name: string, ref: number) => void
+  onClose: () => void
+}) {
+  return (
+    <div className="mb-2 overflow-hidden rounded-xl border border-line bg-surface shadow-lg" role="listbox" aria-label="부를 원우">
+      <div className="flex items-center justify-between gap-2 border-b border-line py-1 pr-1 pl-3">
+        <span className="flex items-center gap-1 text-[12px] font-bold text-ink-3">
+          <AtSign className="size-3.5" aria-hidden />
+          부를 원우 · 조용히 해 둔 원우에게도 알림이 가요
+        </span>
+        <button
+          type="button"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={onClose}
+          aria-label="닫기"
+          className="flex size-9 shrink-0 items-center justify-center rounded-full text-ink-3 hover:bg-surface-2"
+        >
+          <X className="size-4" aria-hidden />
+        </button>
+      </div>
+      {people.length === 0 ? (
+        <p className="px-3 py-3 text-[13px] text-ink-3">맞는 원우가 없어요</p>
+      ) : (
+        <ul className="max-h-48 overflow-y-auto">
+          {people.slice(0, 8).map((p) => (
+            <li key={p.ref ?? p.name}>
+              <button
+                type="button"
+                role="option"
+                aria-selected={false}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => p.ref !== null && onPick(p.name, p.ref)}
+                className="flex min-h-11 w-full min-w-0 items-center gap-2 px-3 text-left hover:bg-surface-2"
+              >
+                <span className="truncate text-[15px] font-semibold text-ink">{p.name}</span>
+                <span className="shrink-0 truncate text-[13px] text-ink-3">
+                  {[p.cohortLabel, p.departmentLabel].filter(Boolean).join(' · ')}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
 export function ChatPage() {
   const id = Number(useParams().id)
   const navigate = useNavigate()
@@ -110,10 +168,20 @@ export function ChatPage() {
     remove,
     react,
     pin,
+    createPoll,
+    vote,
+    closePoll,
     markRead,
     setMuted,
   } = room
   const memories = useMeetupMemories(id, Boolean(page))
+  // @멘션: 함께하는 원우 (나는 빼고)
+  const detail = useMeetup(id)
+  const others = (detail.data?.participants ?? []).filter((p) => !p.me && p.ref !== null)
+  /** 입력 중인 "@이름"과 고른 원우 (보낼 때 글에 "@이름"이 남아 있는 원우만 부른다) */
+  const [mentionAt, setMentionAt] = useState<{ start: number; query: string } | null>(null)
+  const [mentionPicks, setPickedMentions] = useState<MentionPick[]>([])
+  const [pollOpen, setPollOpen] = useState(false)
   const viewport = useVisualViewport()
   const canGoBack = (window.history.state?.idx ?? 0) > 0
 
@@ -357,9 +425,11 @@ export function ChatPage() {
     }
     const body = text.trim()
     if (body || photos.length > 0) {
-      send({ body, photos, reply: sticker ? null : reply }).catch(failToast)
+      send({ body, photos, reply: sticker ? null : reply, mentions: mentionRefsIn(body, mentionPicks) }).catch(failToast)
       setText('')
       setPhotos([])
+      setPickedMentions([])
+      setMentionAt(null)
     }
     setReplyTo(null)
     // 이모티콘함을 보고 있으면 그대로 둔다 (입력창을 잡으면 이모티콘함이 닫히고 키보드가 올라온다)
@@ -394,7 +464,38 @@ export function ChatPage() {
     inputRef.current?.blur()
   }
 
+  /** 입력할 때: "@" 뒤에 쓰는 중이면 부를 원우 목록을 연다 */
+  function onType(value: string, caret: number) {
+    const next = value.slice(0, 1000)
+    setText(next)
+    setMentionAt(others.length > 0 ? mentionQuery(next, Math.min(caret, next.length)) : null)
+  }
+
+  /** 목록에서 고르기: "@쓰던것" → "@이름 " */
+  function pickMention(name: string, ref: number) {
+    if (!mentionAt) return
+    const before = text.slice(0, mentionAt.start)
+    const after = text.slice(mentionAt.start + 1 + mentionAt.query.length)
+    const insert = `@${name} `
+    const next = (before + insert + after).slice(0, 1000)
+    setText(next)
+    setPickedMentions((list) => (list.some((p) => p.ref === ref) ? list : [...list, { name, ref }]))
+    setMentionAt(null)
+    const caret = before.length + insert.length
+    requestAnimationFrame(() => {
+      const el = inputRef.current
+      if (!el) return
+      el.focus()
+      el.setSelectionRange(caret, caret)
+    })
+  }
+
   function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
+    if (e.key === 'Escape' && mentionAt) {
+      e.preventDefault()
+      setMentionAt(null)
+      return
+    }
     if (e.key === 'Escape' && replyTo) {
       e.preventDefault()
       setReplyTo(null)
@@ -613,7 +714,7 @@ export function ChatPage() {
         onScroll={onScroll}
         onClickCapture={dismissFirst}
         onClick={NOOP}
-        className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-3 sm:px-5"
+        className="relative min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain px-3 pb-3 sm:px-5"
       >
         {!page ? (
           <Spinner label="톡방 들어가는 중" />
@@ -635,6 +736,8 @@ export function ChatPage() {
                 지금 함께하는 원우만 보는 톡방이에요.
                 <br />
                 사진은 올린 날부터 {page.photoKeepDays}일 동안 보관돼요. 남기고 싶은 사진은 추억에 올려 주세요.
+                <br />
+                @를 쓰면 원우를 부를 수 있고, 아래 막대 단추로 투표를 올려요.
               </p>
             )}
             {messages.length === 0 && pending.length === 0 && (
@@ -675,6 +778,8 @@ export function ChatPage() {
                     }
                     onQuote={jumpTo}
                     onReact={(reaction) => reactTo(m, reaction)}
+                    onVote={(ids) => void vote(m.id, ids).catch(failToast)}
+                    onClosePoll={() => void closePoll(m.id).catch(failToast)}
                   />
                 )}
               </div>
@@ -779,6 +884,13 @@ export function ChatPage() {
               panel || keyboardUp ? 'pb-2.5' : 'pb-[calc(10px+env(safe-area-inset-bottom))]'
             }`}
           >
+            {mentionAt && (
+              <MentionList
+                people={others.filter((p) => p.name.includes(mentionAt.query))}
+                onPick={pickMention}
+                onClose={() => setMentionAt(null)}
+              />
+            )}
             {replyTo && (
               <div className="mb-2 flex items-center gap-2 rounded-xl bg-surface-2 py-1.5 pr-1 pl-3">
                 <div className="min-w-0 flex-1 border-l-[3px] border-accent pl-2">
@@ -812,12 +924,21 @@ export function ChatPage() {
                 {preparing ? <LoaderCircle className="size-5 animate-spin" aria-hidden /> : <ImagePlus className="size-[22px]" aria-hidden />}
               </button>
               <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={pick} />
+              <button
+                type="button"
+                onClick={() => setPollOpen(true)}
+                disabled={!page}
+                aria-label="투표 만들기"
+                className="-ml-1.5 flex size-11 shrink-0 items-center justify-center rounded-full text-ink-2 hover:bg-surface-2 hover:text-ink disabled:opacity-40"
+              >
+                <ChartColumn className="size-[21px]" aria-hidden />
+              </button>
               {/* 입력창 안 오른쪽에 이모티콘 단추 (카톡처럼) */}
               <div className="flex min-h-11 min-w-0 flex-1 items-end rounded-[22px] border border-line-strong bg-surface-2 focus-within:border-accent">
                 <textarea
                   ref={inputRef}
                   value={text}
-                  onChange={(e) => setText(e.target.value.slice(0, 1000))}
+                  onChange={(e) => onType(e.target.value, e.target.selectionStart ?? e.target.value.length)}
                   onKeyDown={onKeyDown}
                   onFocus={() => {
                     setPanel(false)
@@ -857,6 +978,7 @@ export function ChatPage() {
             </div>
           </div>
           {panel && <StickerPanel selected={sticker} recent={recent} onPick={pickSticker} />}
+          {pollOpen && <PollSheet onClose={() => setPollOpen(false)} onCreate={createPoll} />}
         </>
       )}
 

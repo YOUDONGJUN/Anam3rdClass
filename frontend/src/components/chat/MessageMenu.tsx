@@ -110,7 +110,7 @@ export function MessageMenu({
         <p className="truncate text-[12px] text-ink-3">
           {m.mine ? '나' : m.sender.name} · {formatDateTime(m.createdAt)}
         </p>
-        <p className="mt-0.5 line-clamp-2 text-[14px] break-words text-ink-2">{previewOf(m)}</p>
+        <p className="mt-0.5 line-clamp-2 text-[14px] [overflow-wrap:anywhere] text-ink-2">{previewOf(m)}</p>
       </div>
       {canWrite && (
         <div role="group" aria-label="공감" className="flex justify-between gap-1 px-4 pb-3">

@@ -573,4 +573,41 @@ class ChatApiTest extends ApiTestSupport {
         mvc.perform(MockMvcRequestBuilders.get(URI.create(view))).andExpect(status().isNotFound());
         get(url(), host).andExpect(jsonPath("$.messages[0].photos", hasSize(0)));
     }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    com.anam3.storage.PhotoUploads photoUploads;
+
+    @Test
+    void 주소를_받은_사람만_보내고_안_보낸_사진은_하루_뒤_지운다() throws Exception {
+        twoJoined();
+        String key = upload(anam, new byte[] {1});
+        // 남이 받은 사진 이름으로는 보낼 수 없다
+        post(url(), host, "{\"photoKeys\":[\"" + key + "\"]}").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("PHOTO_KEY"));
+
+        clock.advance(Duration.ofDays(1).plusMinutes(1));
+        assertThat(photoUploads.purge()).isEqualTo(1);
+        post(url(), anam, "{\"photoKeys\":[\"" + key + "\"]}").andExpect(status().isBadRequest());
+
+        // 보낸 사진은 지우지 않는다
+        String sent = upload(anam, new byte[] {2});
+        post(url(), anam, "{\"photoKeys\":[\"" + sent + "\"]}").andExpect(status().isOk());
+        clock.advance(Duration.ofDays(2));
+        assertThat(photoUploads.purge()).isZero();
+        // 같은 사진을 두 번 보낼 수 없다
+        post(url(), anam, "{\"photoKeys\":[\"" + sent + "\"]}").andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void 올릴_주소는_한_사람이_1시간에_60장까지() throws Exception {
+        twoJoined();
+        String five = "{\"contentTypes\":[\"image/jpeg\",\"image/jpeg\",\"image/jpeg\",\"image/jpeg\",\"image/jpeg\"]}";
+        for (int i = 0; i < 12; i++) {
+            post(url() + "/uploads", anam, five).andExpect(status().isOk());
+        }
+        post(url() + "/uploads", anam, "{\"contentTypes\":[\"image/jpeg\"]}").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("TOO_MANY_UPLOADS"));
+        clock.advance(Duration.ofMinutes(61));
+        post(url() + "/uploads", anam, "{\"contentTypes\":[\"image/jpeg\"]}").andExpect(status().isOk());
+    }
 }

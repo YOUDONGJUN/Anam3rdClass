@@ -20,8 +20,42 @@ Render 서비스는 [`render.yaml`](../render.yaml)로 만들어지고, `main`�
 | `R2_ACCOUNT_ID` / `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` / `R2_BUCKET` | 톡방·추억 사진 저장소 (Cloudflare R2). 넷 다 넣어야 써요. 버킷은 비공개, CORS에 사이트 주소의 PUT·GET 허용, 수명 규칙으로 `chat/` 아래를 30일 뒤 삭제 |
 | `SCHOOL_TEST_PASSWORD` | (선택) 8자 이상이면 학교마다 시험 계정(`ku@test.anam3` 등)을 만들어요. 이메일 로그인으로 들어가요 |
 | `ANDROID_CERT_SHA256` | (앱) 앱 서명 인증서 SHA-256 (쉼표로 여러 개). 공유 링크를 앱으로 열 때 필요 |
+| `PUBLIC_URL` | (선택) 서비스 주소. 기본 `https://anam3.onrender.com`. 웹 푸시를 보낼 때 푸시 서비스에 연락처로 알려요 |
+
+웹 푸시(브라우저 · 홈 화면에 추가한 아이폰)는 따로 넣을 값이 없어요. 서명 키는 서버가 처음에 만들어 DB(`app_secrets`)에 두고 계속 써요 — 이 줄을 지우면 브라우저 구독이 모두 끊겨요.
 
 Render 무료 플랜은 SMTP 포트(25·465·587)를 막아서, 메일을 보내려면 유료 인스턴스(Starter)가 필요해요.
+
+## 화면 보안 머리글 (CSP)
+
+서버가 모든 응답에 `Content-Security-Policy`를 붙여요 ([`SecurityConfig`](../backend/src/main/java/com/anam3/auth/SecurityConfig.java)).
+스크립트는 우리 서버 것만, 연결·사진은 우리 서버와 R2만 허용해요. 그래서 `index.html` 안에 스크립트를 직접 쓰면 막혀요 — `public/` 아래 파일로 두고 `<script src>`로 불러요 (`theme-boot.js`처럼).
+외부 스크립트(분석 도구 등)를 붙이려면 CSP에 그 주소를 더해야 해요.
+
+## 운영 감시
+
+- **오류 기록**: 서버가 처리하지 못한 오류와 원우 화면에서 난 오류를 모아 대학원장이 관리 › 오류에서 봐요. 같은 오류는 한 줄로 모여요.
+- **상태 확인**: [`.github/workflows/uptime.yml`](../.github/workflows/uptime.yml)이 15분마다 `/api/health`를 봐요. 세 번 다 대답이 없으면 이슈를 열고(알림 메일), 다시 대답하면 닫아요. 공개 저장소라 60일 동안 저장소에 변화가 없으면 GitHub가 예약 실행을 멈춰요 — 그때는 Actions 탭에서 다시 켜요.
+- **운영 지표**: 관리 › 통계 위쪽 (최근 8주 · 학교별 최근 4주).
+
+## DB 백업
+
+[`.github/workflows/db-backup.yml`](../.github/workflows/db-backup.yml)이 매주 일요일 새벽 4시(한국 시간)에 운영 DB를 떠서 암호화해 Actions 결과물로 30일 둬요.
+저장소 Settings › Secrets and variables › Actions 에 두 값을 넣어야 돌아요 (없으면 건너뛰어요).
+
+| 이름 | 내용 |
+|---|---|
+| `DATABASE_URL` | Render 의 `DATABASE_URL`과 같은 값 |
+| `BACKUP_PASSPHRASE` | 백업을 잠그는 비밀번호. 잃어버리면 백업을 못 풀어요 — 따로 적어 두세요 |
+
+Actions › DB 백업 › Run workflow 로 바로 떠 볼 수도 있어요. 푸는 법:
+
+```bash
+gpg --batch --pinentry-mode loopback --passphrase '<BACKUP_PASSPHRASE>' -d anam3-YYYYMMDD-HHMM.sql.gz.gpg | gunzip > backup.sql
+psql "<복구할 DB 주소>" -f backup.sql
+```
+
+Neon 자체의 되돌리기(지난 시점으로 복구)도 있어요 — Neon 콘솔 › Branches › Restore. 무료 플랜은 되돌릴 수 있는 기간이 짧으니, 오래 보관할 것은 위 백업으로 둬요.
 
 ## 앱
 

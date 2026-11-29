@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   addPurposes,
+  weeklyLabel,
+  weeklyLabelOf,
   categoryLabel,
   findOverlap,
   fitPeople,
@@ -227,5 +229,14 @@ describe('마실 종류는 3개까지', () => {
     expect(toggleCategory(three, 'HIGHBALL')).toEqual(three)
     expect(toggleCategory(three, 'ANYTHING')).toEqual(['ANYTHING'])
     expect(toggleCategory(three, 'BEER')).toHaveLength(2)
+  })
+})
+
+describe('weeklyLabel', () => {
+  it('한국 시간 요일과 시각', () => {
+    expect(weeklyLabel('2026-03-05T19:00')).toBe('목요일 19:00')
+    expect(weeklyLabel('2026-03-08T00:30')).toBe('일요일 00:30')
+    expect(weeklyLabelOf('2026-03-05T15:30:00Z')).toBe('금요일 00:30')
+    expect(weeklyLabel('')).toBeNull()
   })
 })

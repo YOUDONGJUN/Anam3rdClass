@@ -54,6 +54,7 @@ import com.anam3.safety.MemberBlockRepository;
 import com.anam3.storage.PhotoKeys;
 import com.anam3.storage.PhotoLimits;
 import com.anam3.storage.PhotoStorage;
+import com.anam3.storage.PhotoUploads;
 
 /**
  * 3교시 톡방. 지금 함께하는 원우(연 사람 포함)만 들어온다 — 나가거나 내보내지면 더는 못 본다.
@@ -85,6 +86,8 @@ public class ChatService {
     private final MemberBlockRepository blocks;
     private final MeetupMapper mapper;
     private final PhotoStorage storage;
+    private final PhotoUploads photoUploads;
+    private final ChatPolls polls;
     private final LiveHub live;
     private final PushService push;
     private final Clock clock;
@@ -94,8 +97,10 @@ public class ChatService {
 
     public ChatService(ChatMessageRepository messages, ChatStateRepository states, ChatReactionRepository reactions,
             MeetupRepository meetups, ParticipationRepository participations, MemberRepository members,
-            MemberBlockRepository blocks, MeetupMapper mapper, PhotoStorage storage, LiveHub live, PushService push,
-            Clock clock, RateLimits limits) {
+            MemberBlockRepository blocks, MeetupMapper mapper, PhotoStorage storage, PhotoUploads photoUploads,
+            ChatPolls polls, LiveHub live, PushService push, Clock clock, RateLimits limits) {
+        this.photoUploads = photoUploads;
+        this.polls = polls;
         this.messages = messages;
         this.states = states;
         this.reactions = reactions;
@@ -213,10 +218,30 @@ public class ChatService {
                     .forEach(o -> quotes.put(o.getId(), quote(o, room, viewer, revealed, hidden)));
         }
         Map<Long, List<ReactionView>> reacted = reactionsOf(ids, viewer.id());
+        Map<Long, ChatPolls.PollView> pollViews = polls.views(ids, viewer.id());
+        Map<Long, List<Long>> mentioned = polls.mentions(ids);
+        Map<Long, Member> people = new HashMap<>();
+        room.people().forEach(p -> people.put(p.getMember().getId(), p.getMember()));
         return list.stream()
-                .map(m -> view(m, photos.getOrDefault(m.getId(), List.of()), viewer, revealed, refs, hidden, now,
-                        m.getReplyToId() == null ? null : quotes.get(m.getReplyToId()),
-                        reacted.getOrDefault(m.getId(), List.of())))
+                .map(m -> {
+                    MessageView v = view(m, photos.getOrDefault(m.getId(), List.of()), viewer, revealed, refs, hidden,
+                            now, m.getReplyToId() == null ? null : quotes.get(m.getReplyToId()),
+                            reacted.getOrDefault(m.getId(), List.of()));
+                    if (v.hidden() || v.deleted()) {
+                        return v;
+                    }
+                    List<Long> ms = mentioned.getOrDefault(m.getId(), List.of());
+                    List<String> names = ms.stream().filter(people::containsKey)
+                            .map(id -> mapper.personView(people.get(id), viewer, revealed,
+                                    room.meetup().isHostedBy(id), null).name())
+                            .toList();
+                    ChatPolls.PollView poll = pollViews.get(m.getId());
+                    boolean canClose = poll != null && !poll.closed() && room.canWrite()
+                            && (m.isSentBy(viewer.id()) || room.meetup().isHostedBy(viewer.id()));
+                    return new MessageView(v.id(), v.kind(), v.sender(), v.mine(), v.body(), v.sticker(), v.photos(),
+                            v.deleted(), v.hidden(), v.createdAt(), v.reply(), v.reactions(), names,
+                            ms.contains(viewer.id()), poll, canClose);
+                })
                 .toList();
     }
 
@@ -236,7 +261,8 @@ public class ChatService {
                 mapper.personView(sender, viewer, revealed, m.getMeetup().isHostedBy(sender.getId()),
                         refs.get(sender.getId())),
                 mine, hidden ? null : m.getBody(), hidden ? null : m.getSticker(), photoViews, m.isDeleted(),
-                hidden, m.getCreatedAt(), gone ? null : reply, gone ? List.of() : reacted);
+                hidden, m.getCreatedAt(), gone ? null : reply, gone ? List.of() : reacted, List.of(), false, null,
+                false);
     }
 
     /** 다른 메시지를 한 줄로 (답장의 원래 메시지 · 톡방 공지) */
@@ -305,10 +331,7 @@ public class ChatService {
         if (contentTypes.size() > photosLeftToday(viewer.id(), clock.instant())) {
             throw dailyLimit();
         }
-        return contentTypes.stream().map(type -> {
-            String key = PhotoKeys.create(PhotoKeys.Purpose.CHAT, meetupId, type);
-            return new UploadTicket(key, storage.uploadUrl(key, type), type);
-        }).toList();
+        return photoUploads.issue(viewer.id(), PhotoKeys.Purpose.CHAT, meetupId, contentTypes);
     }
 
     public MessageView send(LoginMember viewer, Long meetupId, SendRequest req) {
@@ -336,6 +359,7 @@ public class ChatService {
             }
             for (String key : keys) {
                 checkUploaded(key, PhotoKeys.Purpose.CHAT, meetupId, PhotoLimits.CHAT_MAX_BYTES);
+                photoUploads.claim(viewer.id(), key);
             }
         }
         Member me = members.getReferenceById(viewer.id());
@@ -347,7 +371,96 @@ public class ChatService {
         } catch (DataIntegrityViolationException e) {
             throw ApiException.badRequest("PHOTO_USED", "이미 보낸 사진이에요. 다시 골라 주세요");
         }
+        Set<Long> mentioned = mentioned(room, viewer, req.mentions());
+        polls.mention(message.getId(), mentioned);
+        return sent(room, viewer, message, now, mentioned);
+    }
+
+    /** 부른 원우: 이 톡방에 함께하는 원우만 (ref → 회원), 나는 빼고 */
+    private Set<Long> mentioned(Room room, LoginMember viewer, List<Long> refs) {
+        if (refs == null || refs.isEmpty()) {
+            return Set.of();
+        }
+        Map<Long, Long> memberOfRef = new HashMap<>();
+        room.refs().forEach((memberId, ref) -> memberOfRef.put(ref, memberId));
+        Set<Long> out = new java.util.LinkedHashSet<>();
+        for (Long ref : refs) {
+            Long memberId = memberOfRef.get(ref);
+            if (memberId == null) {
+                throw ApiException.badRequest("MENTION", "함께하는 원우만 부를 수 있어요");
+            }
+            if (!memberId.equals(viewer.id())) {
+                out.add(memberId);
+            }
+        }
+        return out;
+    }
+
+    // ---------- 투표 ----------
+
+    /** 투표 만들기: 함께하는 원우 누구나 (2차 장소 · 시간 정하기) */
+    public MessageView createPoll(LoginMember viewer, Long meetupId, ChatDtos.PollRequest req) {
+        Room room = room(viewer, meetupId);
+        requireWritable(room);
+        Instant now = clock.instant();
+        if (!sendLimit.tryAcquire(viewer.id().toString(), now)) {
+            throw ApiException.badRequest("TOO_FAST", "너무 빨리 보내고 있어요. 잠시 후 다시 보내 주세요");
+        }
+        String question = req.question().strip();
+        List<String> options = req.options().stream().map(String::strip).distinct().toList();
+        if (options.size() < ChatPolls.MIN_OPTIONS) {
+            throw ApiException.badRequest("POLL_OPTIONS", "서로 다른 선택지를 2개 이상 만들어 주세요");
+        }
+        com.anam3.common.ContentFilter.check(question, String.join(" ", options));
+        ChatMessage message = new ChatMessage(room.meetup(), members.getReferenceById(viewer.id()),
+                "📊 투표: " + question, now);
+        messages.saveAndFlush(message);
+        polls.create(message.getId(), question, options, Boolean.TRUE.equals(req.multiple()));
         return sent(room, viewer, message, now);
+    }
+
+    /** 투표하기 · 바꾸기 · 취소(빈 목록). 마감된 투표는 바꿀 수 없다 */
+    public MessageView vote(LoginMember viewer, Long meetupId, Long messageId, List<Long> optionIds) {
+        Room room = room(viewer, meetupId);
+        requireWritable(room);
+        ChatMessage message = messageIn(meetupId, messageId);
+        if (message.isDeleted() || !polls.exists(messageId)) {
+            throw ApiException.badRequest("POLL", "투표를 찾을 수 없어요");
+        }
+        if (polls.isClosed(messageId)) {
+            throw ApiException.badRequest("POLL_CLOSED", "마감된 투표예요");
+        }
+        Set<Long> chosen = new java.util.LinkedHashSet<>(optionIds);
+        if (!polls.optionIds(messageId).containsAll(chosen)) {
+            throw ApiException.badRequest("POLL", "없는 선택지예요");
+        }
+        if (chosen.size() > 1 && !polls.isMultiple(messageId)) {
+            throw ApiException.badRequest("POLL_SINGLE", "하나만 고를 수 있어요");
+        }
+        Instant now = clock.instant();
+        if (!reactLimit.tryAcquire(viewer.id().toString(), now)) {
+            throw ApiException.badRequest("TOO_FAST", "너무 빨리 누르고 있어요. 잠시 후 다시 눌러 주세요");
+        }
+        polls.vote(messageId, viewer.id(), chosen, now);
+        live.publish(room.memberIds(), "chat-change", Map.of("meetupId", meetupId, "messageId", messageId));
+        return views(List.of(message), room, viewer, now).getFirst();
+    }
+
+    /** 투표 마감: 만든 사람 · 연 사람 */
+    public MessageView closePoll(LoginMember viewer, Long meetupId, Long messageId) {
+        Room room = room(viewer, meetupId);
+        requireWritable(room);
+        ChatMessage message = messageIn(meetupId, messageId);
+        if (!polls.exists(messageId)) {
+            throw ApiException.badRequest("POLL", "투표를 찾을 수 없어요");
+        }
+        if (!message.isSentBy(viewer.id()) && !room.meetup().isHostedBy(viewer.id())) {
+            throw ApiException.forbidden("만든 원우나 연 사람만 마감할 수 있어요");
+        }
+        Instant now = clock.instant();
+        polls.close(messageId, now);
+        live.publish(room.memberIds(), "chat-change", Map.of("meetupId", meetupId, "messageId", messageId));
+        return views(List.of(message), room, viewer, now).getFirst();
     }
 
     /** 이모티콘: 정해진 것만, 글·사진 없이 하나만 */
@@ -374,10 +487,14 @@ public class ChatService {
 
     /** 보낸 뒤: 보낸 사람은 거기까지 읽은 것으로 · 열린 화면에 알리고 · 폰 알림 */
     private MessageView sent(Room room, LoginMember viewer, ChatMessage message, Instant now) {
+        return sent(room, viewer, message, now, Set.of());
+    }
+
+    private MessageView sent(Room room, LoginMember viewer, ChatMessage message, Instant now, Set<Long> mentioned) {
         Long meetupId = room.meetup().getId();
         stateOf(room.meetup(), viewer.id()).readUpTo(message.getId());
         live.publish(room.memberIds(), "chat", Map.of("meetupId", meetupId, "messageId", message.getId()));
-        notifyNew(room, message);
+        notifyNew(room, message, mentioned);
         return views(List.of(message), room, viewer, now).getFirst();
     }
 
@@ -578,7 +695,11 @@ public class ChatService {
      * 폰 알림: 보낸 사람 · 이 톡방 알림을 끈 사람 · 지금 톡방을 보고 있는 사람 · 보낸 사람을 차단한 사람은 빼고.
      * 밤(23~8시)에는 보내지 않는다 — 모임 즈음은 예외.
      */
-    private void notifyNew(Room room, ChatMessage message) {
+    /**
+     * 새 메시지 알림. 부른 원우(mentioned)에게는 조용히 해 둔 톡방이어도, 방금 알림을 받았어도 "나를 불렀어요"로 보낸다
+     * (보고 있는 원우 · 보낸 사람을 차단한 원우 · 톡 알림을 모두 끈 원우는 빼고)
+     */
+    private void notifyNew(Room room, ChatMessage message, Set<Long> mentioned) {
         Meetup m = room.meetup();
         Instant now = clock.instant();
         boolean aroundMeetup = !now.isBefore(m.getMeetAt().minus(NIGHT_BEFORE))
@@ -589,13 +710,17 @@ public class ChatService {
         Member sender = message.getMember();
         Set<Long> muted = new HashSet<>(states.findMutedMemberIds(m.getId()));
         Set<Long> blockedSender = blocks.findBlockerIds(sender.getId());
+        List<Long> called = mentioned.stream()
+                .filter(id -> !id.equals(sender.getId()) && !blockedSender.contains(id))
+                .filter(id -> !live.isViewing(id, m.getId()))
+                .toList();
         List<Long> to = room.memberIds().stream()
-                .filter(id -> !id.equals(sender.getId()))
+                .filter(id -> !id.equals(sender.getId()) && !mentioned.contains(id))
                 .filter(id -> !muted.contains(id) && !blockedSender.contains(id))
                 .filter(id -> !live.isViewing(id, m.getId()))
                 .filter(id -> pushLimit.tryAcquire(id + ":" + m.getId(), now))
                 .toList();
-        if (to.isEmpty()) {
+        if (to.isEmpty() && called.isEmpty()) {
             return;
         }
         // 성사 전에는 서로 가려진 이름 (3교시 공개 규칙). 같은 톡방 사람은 모두 같은 규칙이라 한 번에 보낸다
@@ -606,8 +731,14 @@ public class ChatService {
         String text = message.getSticker() != null ? ChatStickers.preview(message.getSticker())
                 : message.getBody() != null ? shorten(message.getBody(), 80)
                 : "사진 " + message.getPhotos().size() + "장을 보냈어요";
-        push.sendPushOnly(to, new PushMessage(PushType.CHAT, m.getTitle(), name + ": " + text,
-                "/meetups/" + m.getId() + "/chat", "chat-" + m.getId()));
+        if (!to.isEmpty()) {
+            push.sendPushOnly(to, new PushMessage(PushType.CHAT, m.getTitle(), name + ": " + text,
+                    "/meetups/" + m.getId() + "/chat", "chat-" + m.getId()));
+        }
+        if (!called.isEmpty()) {
+            push.sendPushOnly(called, new PushMessage(PushType.CHAT, m.getTitle(), name + "님이 나를 불렀어요: " + text,
+                    "/meetups/" + m.getId() + "/chat", "chat-" + m.getId() + "-mention"));
+        }
     }
 
     // ---------- 도우미 ----------

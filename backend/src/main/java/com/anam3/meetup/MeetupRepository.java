@@ -163,4 +163,8 @@ public interface MeetupRepository extends JpaRepository<Meetup, Long> {
             """)
     List<Meetup> findLocatedByPlaces(@Param("schoolId") Long schoolId, @Param("cohort") int cohort,
             @Param("names") Collection<String> names);
+
+    /** 정기 3교시의 가장 최근 회차 (다음 회차의 본) */
+    @Query("select m from Meetup m join fetch m.host where m.seriesId = :seriesId order by m.meetAt desc, m.id desc")
+    List<Meetup> findLatestInSeries(@Param("seriesId") Long seriesId, org.springframework.data.domain.Pageable page);
 }

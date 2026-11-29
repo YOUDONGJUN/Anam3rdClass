@@ -98,6 +98,19 @@ public class MeController {
         return authService.changePassword(me, req);
     }
 
+    public record LogoutOthersRequest(@jakarta.validation.constraints.Size(max = 1024) String keepToken) {
+    }
+
+    public record TokenResponse(String token) {
+    }
+
+    /** 다른 기기에서 모두 로그아웃. 이 기기는 응답의 새 토큰으로 이어서 쓴다 */
+    @PostMapping("/logout-others")
+    public TokenResponse logoutOthers(@AuthenticationPrincipal LoginMember me,
+            @Valid @RequestBody(required = false) LogoutOthersRequest req) {
+        return new TokenResponse(accountService.logoutOthers(me, req == null ? null : req.keepToken()));
+    }
+
     /** 이용약관·개인정보 처리방침 동의 (예전 회원, 약관이 바뀐 뒤) */
     @PostMapping("/terms")
     public MemberResponse agreeTerms(@AuthenticationPrincipal LoginMember me) {

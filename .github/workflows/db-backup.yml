@@ -1,0 +1,63 @@
+name: DB 백업
+
+# 매주 일요일 새벽 4시(한국 시간)에 운영 DB 를 통째로 떠서 암호화해 Actions 결과물로 30일 둔다.
+# 저장소가 공개라 결과물은 반드시 암호화한다. 저장소 Settings › Secrets › Actions 에 둘 다 넣어야 돈다:
+#   DATABASE_URL       운영 DB 연결 문자열 (Render 의 DATABASE_URL 과 같은 값)
+#   BACKUP_PASSPHRASE  백업을 잠그는 비밀번호 (잃어버리면 백업을 못 푼다 — 따로 적어 둔다)
+# 푸는 법은 docs/deployment.md "DB 백업" 참고.
+on:
+  schedule:
+    - cron: '0 19 * * 6'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    name: 운영 DB 백업
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+    steps:
+      - name: 비밀 값 확인
+        id: check
+        run: |
+          if [ -z "$DATABASE_URL" ] || [ -z "$BACKUP_PASSPHRASE" ]; then
+            echo "::notice::DATABASE_URL · BACKUP_PASSPHRASE 비밀 값이 없어 백업을 건너뛰어요 (docs/deployment.md)"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: pg_dump 설치
+        if: steps.check.outputs.ready == 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common gnupg
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -qq postgresql-client-18
+          pg_dump --version
+
+      - name: 떠서 암호화
+        if: steps.check.outputs.ready == 'true'
+        run: |
+          set -o pipefail
+          name="anam3-$(date -u +%Y%m%d-%H%M).sql.gz.gpg"
+          pg_dump --no-owner --no-privileges --format=plain "$DATABASE_URL" \
+            | gzip -9 \
+            | gpg --batch --yes --pinentry-mode loopback --passphrase "$BACKUP_PASSPHRASE" \
+                  --symmetric --cipher-algo AES256 -o "$name"
+          ls -lh "$name"
+          echo "FILE=$name" >> "$GITHUB_ENV"
+
+      - name: 결과물로 올리기 (30일)
+        if: steps.check.outputs.ready == 'true'
+        uses: actions/upload-artifact@v5
+        with:
+          name: ${{ env.FILE }}
+          path: ${{ env.FILE }}
+          retention-days: 30
+          if-no-files-found: error

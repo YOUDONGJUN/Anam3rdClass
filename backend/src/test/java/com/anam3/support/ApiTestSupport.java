@@ -56,6 +56,9 @@ public abstract class ApiTestSupport {
     protected CapturingPushSender pushes;
 
     @Autowired
+    protected CapturingWebPushSender webPushes;
+
+    @Autowired
     protected JdbcTemplate jdbc;
 
     /** 마이그레이션이 넣은 학교·도메인·학과 (처음 한 번 기억해 두고, 테스트가 더한 것만 지운다) */
@@ -83,6 +86,7 @@ public abstract class ApiTestSupport {
         placeSearch.reset();
         mailer.clear();
         pushes.clear();
+        webPushes.clear();
         if (seededSchools == null) {
             seededSchools = ids("select id from schools");
             seededDomains = ids("select id from school_email_domains");
@@ -96,6 +100,9 @@ public abstract class ApiTestSupport {
         jdbc.update("delete from reports");
         jdbc.update("delete from member_blocks");
         jdbc.update("delete from email_verifications");
+        jdbc.update("delete from photo_uploads");
+        jdbc.update("delete from raised_hands");
+        jdbc.update("delete from hand_rounds");
         jdbc.update("delete from chat_photos");
         jdbc.update("delete from chat_messages");
         jdbc.update("delete from chat_states");
@@ -109,6 +116,7 @@ public abstract class ApiTestSupport {
         jdbc.update("delete from meetup_leaves");
         jdbc.update("delete from participations");
         jdbc.update("delete from meetups");
+        jdbc.update("delete from meetup_series");
         jdbc.update("delete from notices");
         jdbc.update("delete from app_settings");
         jdbc.update("delete from admin_actions");

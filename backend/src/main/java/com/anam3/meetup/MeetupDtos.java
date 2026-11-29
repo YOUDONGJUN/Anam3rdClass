@@ -81,7 +81,9 @@ public final class MeetupDtos {
             /** 장소 위치: 장소 검색에서 골랐을 때만 (없으면 null) */
             GeoPoint location,
             /** 장소의 지역 (예: 서울 성북구). 없으면 null */
-            String region) {
+            String region,
+            /** 정기 3교시(매주)의 회차인지 */
+            boolean weekly) {
     }
 
     public record MeetupDetail(
@@ -152,7 +154,9 @@ public final class MeetupDtos {
             /** 장소 위치: 장소 검색에서 골랐을 때만 (없으면 null) */
             GeoPoint location,
             /** 장소의 지역 (예: 서울 성북구). 없으면 null */
-            String region) {
+            String region,
+            /** 정기 3교시(매주)면 다음 회차 · 멈출 수 있는지 (아니면 null) */
+            MeetupSeriesService.SeriesInfo series) {
     }
 
     /** 3교시 열기 화면의 장소 추천. 그 장소를 검색해서 고른 적이 있으면 위치·지역도 (없으면 null) */
@@ -231,7 +235,13 @@ public final class MeetupDtos {
             Integer fee,
 
             /** 참여비 선입금 (참여비가 있을 때만) */
-            Boolean feePrepaid) {
+            Boolean feePrepaid,
+
+            /** "오늘 한잔?" 손든 원우들 알림에서 열었는지 — 손든 다른 원우에게 알린다 */
+            Boolean fromHand,
+
+            /** 매주 같은 요일·시간에 다시 열기 (정기 3교시) */
+            Boolean repeatWeekly) {
     }
 
     public record MeetupUpdateRequest(

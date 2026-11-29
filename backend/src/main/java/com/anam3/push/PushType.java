@@ -33,7 +33,15 @@ public enum PushType {
     /** 내 3교시 톡방의 새 메시지 (알림함에는 쌓지 않는다) */
     CHAT,
     /** 함께한 3교시에 새 추억(사진)이 올라옴 */
-    MEMORY;
+    MEMORY,
+    /** 한 번 모였던 원우가 새 3교시를 엶 (새 우리 학교·연합 3교시 알림을 꺼도 이것만 받을 수 있다) */
+    MET,
+    /** "오늘 한잔?" 손든 원우가 다 모였거나, 손든 원우가 3교시를 엶 */
+    HAND,
+    /** 연 사람에게: 정기 3교시(매주)의 이번 주 회차를 열었거나 건너뜀 */
+    SERIES,
+    /** 참여 전 질문: 연 사람에게 새 질문, 물은 사람에게 답 */
+    QUESTION;
 
     /** "NOTICE,FEDERATION" → 종류 (모르는 이름은 건너뛴다) */
     public static Set<PushType> parseList(String csv) {

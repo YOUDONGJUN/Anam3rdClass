@@ -8,12 +8,15 @@ import { ToastProvider } from './components/ToastProvider'
 import { NativeBridge } from './components/NativeBridge'
 import { UpdateWatcher } from './components/UpdateWatcher'
 import { App } from './App'
+import { ErrorBoundary } from './components/ErrorBoundary'
+import { installErrorReporting } from './lib/errorReport'
 import { applyTheme, loadPrefs, loadSchoolCode } from './lib/theme'
 import { ThemeProvider } from './theme/ThemeProvider'
 import './index.css'
 
 // 첫 화면부터 마지막 학교 색·밝기로 (index.html 스크립트가 이미 했으면 같은 값을 한 번 더 붙인다)
 applyTheme(loadPrefs(), loadSchoolCode())
+installErrorReporting()
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -28,18 +31,20 @@ const queryClient = new QueryClient({
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
-        <UpdateWatcher />
-        <AuthProvider>
-          <ThemeProvider>
-            <ToastProvider>
-              <NativeBridge />
-              <App />
-            </ToastProvider>
-          </ThemeProvider>
-        </AuthProvider>
-      </BrowserRouter>
-    </QueryClientProvider>
+    <ErrorBoundary>
+      <QueryClientProvider client={queryClient}>
+        <BrowserRouter>
+          <UpdateWatcher />
+          <AuthProvider>
+            <ThemeProvider>
+              <ToastProvider>
+                <NativeBridge />
+                <App />
+              </ToastProvider>
+            </ThemeProvider>
+          </AuthProvider>
+        </BrowserRouter>
+      </QueryClientProvider>
+    </ErrorBoundary>
   </StrictMode>,
 )

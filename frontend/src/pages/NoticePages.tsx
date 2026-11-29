@@ -179,7 +179,7 @@ export function NoticeDetailPage() {
           {n.updatedAt !== n.createdAt && <span>· 수정됨</span>}
         </p>
       </header>
-      <div className="py-6 text-base leading-[1.75] break-words whitespace-pre-wrap text-ink">
+      <div className="py-6 text-base leading-[1.75] [overflow-wrap:anywhere] whitespace-pre-wrap text-ink">
         <LinkifiedText text={n.content} />
       </div>
 

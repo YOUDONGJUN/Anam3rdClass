@@ -40,6 +40,7 @@ import com.anam3.safety.MemberBlockRepository;
 import com.anam3.storage.PhotoKeys;
 import com.anam3.storage.PhotoLimits;
 import com.anam3.storage.PhotoStorage;
+import com.anam3.storage.PhotoUploads;
 
 /**
  * 추억: 모였던 3교시(성사돼서 여럿이 모임)에 함께한 원우가 사진과 한 줄을 올린다. 계속 보관한다.
@@ -60,13 +61,15 @@ public class MemoryService {
     private final MemberBlockRepository blocks;
     private final MeetupMapper mapper;
     private final PhotoStorage storage;
+    private final PhotoUploads photoUploads;
     private final PushService push;
     private final NotificationService notifications;
     private final Clock clock;
 
     public MemoryService(MemoryRepository memories, MeetupRepository meetups, ParticipationRepository participations,
             MemberRepository members, MemberBlockRepository blocks, MeetupMapper mapper, PhotoStorage storage,
-            PushService push, NotificationService notifications, Clock clock) {
+            PhotoUploads photoUploads, PushService push, NotificationService notifications, Clock clock) {
+        this.photoUploads = photoUploads;
         this.memories = memories;
         this.meetups = meetups;
         this.participations = participations;
@@ -179,10 +182,7 @@ public class MemoryService {
         if (contentTypes.size() > photosLeft(meetupId)) {
             throw meetupLimit(photosLeft(meetupId));
         }
-        return contentTypes.stream().map(type -> {
-            String key = PhotoKeys.create(PhotoKeys.Purpose.MEMORY, meetupId, type);
-            return new UploadTicket(key, storage.uploadUrl(key, type), type);
-        }).toList();
+        return photoUploads.issue(viewer.id(), PhotoKeys.Purpose.MEMORY, meetupId, contentTypes);
     }
 
     public MemoryView create(LoginMember viewer, Long meetupId, CreateRequest req) {
@@ -204,6 +204,7 @@ public class MemoryService {
                 storage.delete(key);
                 throw ApiException.badRequest("PHOTO_TOO_LARGE", "사진이 너무 커요. 다시 골라 주세요");
             }
+            photoUploads.claim(viewer.id(), key);
         }
         Instant now = clock.instant();
         Memory memory = new Memory(meetup, members.getReferenceById(viewer.id()), caption, req.visibility(), now);

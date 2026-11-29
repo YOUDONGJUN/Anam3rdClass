@@ -23,27 +23,7 @@ import { OverlapNote } from '../components/OverlapNote'
 import { Button, ErrorState, Field, FormError, Spinner } from '../components/ui'
 import { cardClass, inputClass } from '../components/styles'
 import { useToast } from '../components/toastContext'
-import {
-  addPurposes,
-  CATEGORY,
-  CATEGORY_ORDER,
-  findOverlap,
-  fitPeople,
-  isReachedWith,
-  type JoinedState,
-  MAX_AHEAD_DAYS,
-  MAX_CATEGORIES,
-  MAX_PURPOSES,
-  openChatError,
-  optionsSummary,
-  PURPOSE_MAX_LENGTH,
-  PURPOSE_PRESETS,
-  overlapMessage,
-  peopleError,
-  peopleRule,
-  toggleCategory,
-  type PeopleValues,
-} from '../lib/meetup'
+import { addPurposes, CATEGORY, CATEGORY_ORDER, findOverlap, fitPeople, isReachedWith, MAX_AHEAD_DAYS, MAX_CATEGORIES, MAX_PURPOSES, openChatError, optionsSummary, overlapMessage, peopleError, peopleRule, PURPOSE_MAX_LENGTH, PURPOSE_PRESETS, toggleCategory, type JoinedState, type PeopleValues, weeklyLabel } from '../lib/meetup'
 import { confirmLeave, readDraft, useLeaveGuard, writeDraft } from '../lib/leaveGuard'
 import { mergePlaces } from '../lib/places'
 import { PlacePicker } from '../components/PlacePicker'
@@ -97,7 +77,10 @@ interface FormValues {
   /** 참여비(원) 입력값 */
   fee: string
   feePrepaid: boolean
+  /** 매주 같은 요일·시간에 다시 열기 (열 때만) */
+  repeatWeekly?: boolean
 }
+
 
 /** 제출 직전 시간 검사 (서버도 한 번 더 검사한다) */
 function validateTimes(meetAt: Date | null, deadlineAt: Date | null): string | null {
@@ -352,9 +335,12 @@ function MeetupForm({
   current,
   host,
   draftKey,
+  fromHand,
 }: {
   initial: FormValues & { id?: number; leadMinutes?: number; meetAtIso?: string }
   editing: boolean
+  /** "오늘 한잔?" 손든 원우 알림에서 열었다 — 열면 손든 다른 원우에게 알린다 */
+  fromHand?: boolean
   /** 새로 열 때 쓰던 내용을 임시저장할 곳 (sessionStorage 키) */
   draftKey?: string
   /** 수정할 때: 지금 참여 인원 · 성사 여부 */
@@ -497,6 +483,8 @@ function MeetupForm({
         lateJoin: v.lateJoin,
         fee,
         feePrepaid: fee !== null && v.feePrepaid,
+        repeatWeekly: v.repeatWeekly === true,
+        fromHand: fromHand === true,
       })
       setSaved(true)
       if (draftKey) writeDraft(draftKey, null)
@@ -748,6 +736,14 @@ function MeetupForm({
               label="중간 합류 OK"
               sub="늦게 와도 돼요 · 성사 뒤에도 시작 전까지 참여"
             />
+            {!editing && (
+              <NoLimitToggle
+                checked={v.repeatWeekly === true}
+                onChange={(on) => set('repeatWeekly', on)}
+                label="매주 다시 열기"
+                sub={`매주 ${weeklyLabel(v.meetAt) ?? '같은 요일 · 시간'}에 저절로 열려요 · 상세에서 언제든 멈춰요`}
+              />
+            )}
             <div className={`${cardClass} flex flex-col gap-3 px-4 py-4`}>
               <div className="flex items-center justify-between gap-3">
                 <span className="text-[15px] font-semibold text-ink">참여비</span>
@@ -973,19 +969,24 @@ export function MeetupCreatePage() {
   const [params] = useSearchParams()
   const from = Number(params.get('from'))
   if (Number.isInteger(from) && from > 0) return <CopyMeetupPage from={from} />
+  if (params.get('hand') === '1') return <NewMeetupPage audience="SCHOOL" fromHand />
   return <NewMeetupPage audience={params.get('audience') === 'ALL' ? 'ALL' : 'SCHOOL'} />
 }
 
 const DRAFT_KEY = 'anam3.meetupDraft'
 
-function NewMeetupPage({ audience }: { audience: MeetupAudience }) {
+function NewMeetupPage({ audience, fromHand = false }: { audience: MeetupAudience; fromHand?: boolean }) {
   const [fresh, setFresh] = useState(0)
-  const [draft] = useState(() => readDraft<FormValues>(DRAFT_KEY))
+  const [draft] = useState(() => (fromHand ? null : readDraft<FormValues>(DRAFT_KEY)))
   const restored = draft !== null && fresh === 0
-  const [initial, setInitial] = useState(() => draft ?? defaults(audience))
+  // 손들기에서 열면 "오늘 한잔?"으로 시작 (오늘 가장 가까운 시간)
+  const [initial, setInitial] = useState(() => draft ?? { ...defaults(audience), ...(fromHand ? { title: '오늘 한잔?' } : {}) })
   return (
     <div className="max-w-2xl">
-      <Header title="3교시 열기" sub="안 모이면 조용히 사라져요. 부담 없이!" />
+      <Header
+        title="3교시 열기"
+        sub={fromHand ? '손든 원우들에게 바로 알려요. 장소만 정하면 돼요' : '안 모이면 조용히 사라져요. 부담 없이!'}
+      />
       {restored && (
         <p className="mb-6 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl bg-surface-2 px-4 py-3 text-sm text-ink-2">
           쓰던 내용을 불러왔어요.
@@ -1002,7 +1003,13 @@ function NewMeetupPage({ audience }: { audience: MeetupAudience }) {
           </button>
         </p>
       )}
-      <MeetupForm key={fresh} initial={initial} editing={false} draftKey={DRAFT_KEY} />
+      <MeetupForm
+        key={fresh}
+        initial={initial}
+        editing={false}
+        draftKey={fromHand ? undefined : DRAFT_KEY}
+        fromHand={fromHand}
+      />
     </div>
   )
 }

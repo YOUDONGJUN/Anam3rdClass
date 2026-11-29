@@ -28,6 +28,7 @@ import com.anam3.chat.ChatService;
 import com.anam3.common.ApiException;
 import com.anam3.common.ContentFilter;
 import com.anam3.feedback.FeedbackService;
+import com.anam3.hand.HandService;
 import com.anam3.meetup.MeetupDtos.MeetupCreateRequest;
 import com.anam3.meetup.MeetupDtos.MeetupDetail;
 import com.anam3.meetup.MeetupDtos.MeetupSummary;
@@ -93,6 +94,10 @@ public class MeetupService {
     private final AdminActionLog actionLog;
     /** 톡방에 "○○님이 들어왔어요 / 나갔어요" */
     private final ChatService chat;
+    /** "오늘 한잔?" 손들기: 열거나 참여하면 손을 내린다 */
+    private final HandService hands;
+    /** 정기 3교시 (매주) */
+    private final MeetupSeriesService series;
     private final Clock clock;
     /** 시간 겹침 검사 (app.meetup.overlap-check, 기본 켜짐) */
     private final boolean overlapCheck;
@@ -101,9 +106,11 @@ public class MeetupService {
             MemberBlockRepository blocks, ReportRepository reports, MeetupMapper mapper, PushNotifier notifier,
             FeedbackService feedback, MeetupWaitRepository waits, SettlementService settlements,
             NotificationService notifications, MeetupLeaveRepository leaves, MeetupKickRepository kicks,
-            AdminActionLog actionLog, ChatService chat, Clock clock,
+            AdminActionLog actionLog, ChatService chat, HandService hands, MeetupSeriesService series, Clock clock,
             @Value("${app.meetup.overlap-check:true}") boolean overlapCheck) {
         this.chat = chat;
+        this.hands = hands;
+        this.series = series;
         this.meetups = meetups;
         this.participations = participations;
         this.members = members;
@@ -147,6 +154,14 @@ public class MeetupService {
         meetup.changeLocation(req.location(), blankToNull(req.region()));
         participations.save(new Participation(meetup, host, now));
         notifier.opened(meetup); // 연합이면 다섯 학교, 아니면 우리 학교(우리 기수만이면 그 기수)
+        if (Boolean.TRUE.equals(req.fromHand())) {
+            hands.openedFromHand(meetup, viewer.id());
+        } else {
+            hands.lowerFor(viewer.id());
+        }
+        if (Boolean.TRUE.equals(req.repeatWeekly())) {
+            series.start(meetup);
+        }
         return detail(viewer, meetup.getId());
     }
 
@@ -689,6 +704,7 @@ public class MeetupService {
         }
         participations.save(new Participation(meetup, members.getReferenceById(viewer.id()), now));
         meetup.addParticipant();
+        hands.lowerFor(viewer.id()); // 손들었던 원우가 참여하면 손을 내린다
         chat.joined(meetup, viewer.id());
         waits.deleteOne(id, viewer.id()); // 기다리던 사람이 탔다
         notifier.joined(meetup, viewer.id(), !reachedBefore && meetup.isReached());

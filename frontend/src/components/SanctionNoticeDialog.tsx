@@ -51,7 +51,7 @@ export function SanctionNoticeDialog({ notice }: { notice: SanctionNotice }) {
           {notice.note && (
             <div className="flex gap-3">
               <dt className="w-10 shrink-0 font-semibold text-ink-3">내용</dt>
-              <dd className="min-w-0 break-words whitespace-pre-wrap text-ink">{notice.note}</dd>
+              <dd className="min-w-0 [overflow-wrap:anywhere] whitespace-pre-wrap text-ink">{notice.note}</dd>
             </div>
           )}
           {suspension && notice.endsAt && (

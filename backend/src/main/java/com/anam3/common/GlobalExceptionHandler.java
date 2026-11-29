@@ -64,6 +64,15 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ErrorResponse("NOT_FOUND", "찾을 수 없어요"));
     }
 
+    /**
+     * 화면이 먼저 연결을 끊음 (실시간 연결을 닫거나 앱을 내림 · 응답을 다 받기 전에 다른 화면으로).
+     * 오류가 아니라 흔한 일이라 기록하지 않는다 — 응답을 쓸 곳도 없다
+     */
+    @ExceptionHandler(org.springframework.web.context.request.async.AsyncRequestNotUsableException.class)
+    public void handleClientGone(Exception e) {
+        log.debug("화면이 연결을 끊었습니다: {}", e.getMessage());
+    }
+
     /** 그 밖의 예상 못 한 오류: 화면에 빈 오류가 뜨지 않게 같은 모양으로 (자세한 건 로그에) */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleUnexpected(Exception e, jakarta.servlet.http.HttpServletRequest request) {
@@ -72,10 +81,27 @@ public class GlobalExceptionHandler {
             return ResponseEntity.status(spring.getStatusCode())
                     .body(new ErrorResponse("BAD_REQUEST", "요청을 처리하지 못했어요. 다시 시도해 주세요"));
         }
+        if (isClientGone(e)) {
+            log.debug("화면이 연결을 끊었습니다: {}", e.getMessage());
+            return null;
+        }
         log.error("처리하지 못한 오류", e);
         errorLog.recordServer(e, request.getMethod() + " " + request.getRequestURI());
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(new ErrorResponse("INTERNAL", "문제가 생겼어요. 잠시 후 다시 시도해 주세요"));
+    }
+
+    /** 연결이 끊긴 것 (Broken pipe · Connection reset · 톰캣 ClientAbortException) */
+    public static boolean isClientGone(Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause() == t ? null : t.getCause()) {
+            String name = t.getClass().getSimpleName();
+            String message = t.getMessage() == null ? "" : t.getMessage();
+            if (name.equals("ClientAbortException") || name.equals("AsyncRequestNotUsableException")
+                    || message.contains("Broken pipe") || message.contains("Connection reset")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)

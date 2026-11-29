@@ -67,7 +67,10 @@ test('3교시를 열고 묻고 참여해서 톡방에서 부르고 투표한다'
   await input.pressSequentially('@')
   await expect(guest.page.getByRole('listbox', { name: '부를 원우' })).toBeVisible()
   await guest.page.getByRole('option').first().click()
+  await expect(guest.page.getByRole('listbox', { name: '부를 원우' })).toBeHidden()
+  await expect(input).toHaveValue(/^@\S+ $/)
   await input.pressSequentially('5분 늦어요')
+  await expect(input).toHaveValue(/^@\S+ 5분 늦어요$/)
   await guest.page.getByRole('button', { name: '보내기', exact: true }).click()
   await expect(guest.page.getByText('5분 늦어요')).toBeVisible()
 

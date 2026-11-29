@@ -1,5 +1,6 @@
 import { useRef, type MouseEvent, type PointerEvent } from 'react'
 import { AlertCircle, EyeOff, ImageOff, LoaderCircle, RotateCw } from 'lucide-react'
+import { PollCard } from './PollCard'
 import { absoluteUrl } from '../../api/client'
 import type { PendingMessage } from '../../api/chat'
 import type { ChatMessage, ChatQuote, ReactionKind } from '../../api/types'
@@ -117,6 +118,45 @@ function Reactions({
   )
 }
 
+/** 글 속 "@이름"을 굵게 (부른 원우) */
+function MentionText({ text, names }: { text: string; names: string[] }) {
+  if (names.length === 0) return <>{text}</>
+  const tokens = [...new Set(names)].map((n) => `@${n}`).sort((a, b) => b.length - a.length)
+  const parts: Array<string | { mention: string }> = []
+  let rest = text
+  while (rest.length > 0) {
+    let at = -1
+    let hit = ''
+    for (const t of tokens) {
+      const i = rest.indexOf(t)
+      if (i >= 0 && (at < 0 || i < at)) {
+        at = i
+        hit = t
+      }
+    }
+    if (at < 0) {
+      parts.push(rest)
+      break
+    }
+    if (at > 0) parts.push(rest.slice(0, at))
+    parts.push({ mention: hit })
+    rest = rest.slice(at + hit.length)
+  }
+  return (
+    <>
+      {parts.map((p, i) =>
+        typeof p === 'string' ? (
+          <span key={i}>{p}</span>
+        ) : (
+          <b key={i} className="font-bold text-accent-ink">
+            {p.mention}
+          </b>
+        ),
+      )}
+    </>
+  )
+}
+
 export function ChatBubble({
   m,
   federated,
@@ -129,6 +169,8 @@ export function ChatBubble({
   onPhoto,
   onQuote,
   onReact,
+  onVote,
+  onClosePoll,
 }: {
   m: ChatMessage
   /** 연합 3교시: 학교 배지 + 학과 · 같은 학교 3교시: 기수 · 학과 */
@@ -145,6 +187,9 @@ export function ChatBubble({
   onPhoto: (index: number) => void
   onQuote: (id: number) => void
   onReact: (reaction: ReactionKind) => void
+  /** 투표 메시지: 고르기 · 마감 */
+  onVote?: (optionIds: number[]) => void
+  onClosePoll?: () => void
 }) {
   const visible = m.photos.filter((p) => !p.expired)
   const muted = m.deleted || m.hidden
@@ -223,17 +268,36 @@ export function ChatBubble({
               <img src={sticker.src} alt="" width={128} height={128} draggable={false} className="size-32 select-none" />
             </button>
           )}
-          {(m.body || muted || unknownSticker) && (
-            <button
-              type="button"
-              onClick={tap}
-              aria-haspopup={hasMenu ? 'dialog' : undefined}
-              className={`px-3.5 py-2 text-left text-[15px] leading-relaxed break-words whitespace-pre-wrap ${m.mine ? MINE : THEIRS} ${
-                muted ? 'italic opacity-60' : ''
-              }`}
-            >
-              {m.deleted ? '지운 메시지예요' : m.hidden ? '차단한 원우의 메시지예요' : (m.body ?? '(이모티콘)')}
-            </button>
+          {!muted && m.poll ? (
+            <PollCard
+              poll={m.poll}
+              mine={m.mine}
+              canVote={canReact}
+              canClose={m.canClosePoll === true}
+              onVote={(ids) => onVote?.(ids)}
+              onClose={() => onClosePoll?.()}
+            />
+          ) : (
+            (m.body || muted || unknownSticker) && (
+              <button
+                type="button"
+                onClick={tap}
+                aria-haspopup={hasMenu ? 'dialog' : undefined}
+                className={`max-w-full px-3.5 py-2 text-left text-[15px] leading-relaxed [overflow-wrap:anywhere] whitespace-pre-wrap ${m.mine ? MINE : THEIRS} ${
+                  muted ? 'italic opacity-60' : ''
+                } ${!muted && m.mentionsMe ? 'ring-2 ring-accent' : ''}`}
+              >
+                {m.deleted ? (
+                  '지운 메시지예요'
+                ) : m.hidden ? (
+                  '차단한 원우의 메시지예요'
+                ) : m.body ? (
+                  <MentionText text={m.body} names={m.mentions ?? []} />
+                ) : (
+                  '(이모티콘)'
+                )}
+              </button>
+            )
           )}
           {!m.body && !muted && !m.sticker && (
             <button type="button" onClick={onMenu} className="sr-only">
@@ -286,7 +350,7 @@ export function PendingBubble({ p, onRetry, onDiscard }: { p: PendingMessage; on
             <img src={sticker.src} alt={`이모티콘: ${sticker.label}`} width={128} height={128} className="size-32 select-none" />
           )}
           {p.body && (
-            <p className={`px-3.5 py-2 text-[15px] leading-relaxed break-words whitespace-pre-wrap ${MINE}`}>{p.body}</p>
+            <p className={`px-3.5 py-2 text-[15px] leading-relaxed [overflow-wrap:anywhere] whitespace-pre-wrap ${MINE}`}>{p.body}</p>
           )}
         </div>
         <div className="flex shrink-0 flex-col items-end pb-1">

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ChatMessage, PersonView } from '../api/types'
 import { mergeMessages } from '../api/chat'
-import { groupMessages, markDeleted, nextReaction, previewOf, quoteOf, replyLabel, unreadCount, withReaction } from './chat'
+import { groupMessages, markDeleted, mentionQuery, mentionRefsIn, nextReaction, previewOf, quoteOf, replyLabel, unreadCount, withReaction } from './chat'
 import { pushRecent } from './stickers'
 
 const person = (name: string, ref: number | null): PersonView => ({
@@ -160,5 +160,25 @@ describe('최근 쓴 이모티콘', () => {
       'tiger-lol',
     ])
     expect(pushRecent(['pepe'], 'tiger-ok')).toEqual(['tiger-ok'])
+  })
+})
+
+describe('@멘션', () => {
+  it('커서 앞의 @검색어를 찾는다', () => {
+    expect(mentionQuery('7시 @이안', 6)).toEqual({ start: 3, query: '이안' })
+    expect(mentionQuery('@', 1)).toEqual({ start: 0, query: '' })
+    expect(mentionQuery('메일 a@b', 6)).toBeNull() // 앞이 띄어쓰기가 아니면 아님
+    expect(mentionQuery('@이안암 왔어요', 9)).toBeNull() // 이미 띄어 썼다
+    expect(mentionQuery('없음', 2)).toBeNull()
+  })
+
+  it('글에 남은 이름만 부른다', () => {
+    const picks = [
+      { name: '이안암', ref: 2 },
+      { name: '김*대', ref: 1 },
+    ]
+    expect(mentionRefsIn('@이안암 7시요', picks)).toEqual([2])
+    expect(mentionRefsIn('@이안암 @김*대', picks)).toEqual([2, 1])
+    expect(mentionRefsIn('다 지웠어요', picks)).toEqual([])
   })
 })

@@ -15,6 +15,10 @@ import {
   Flag,
   MessageCircle,
   Camera,
+  Hand,
+  HeartHandshake,
+  MessageCircleQuestion,
+  Repeat,
   type LucideIcon,
 } from 'lucide-react'
 import { useNotifications, useReadAllNotifications, useUnreadNotifications } from '../api/queries'
@@ -38,6 +42,10 @@ const ICON: Record<PushType, LucideIcon> = {
   REPORT: Flag,
   CHAT: MessageCircle,
   MEMORY: Camera,
+  MET: HeartHandshake,
+  HAND: Hand,
+  SERIES: Repeat,
+  QUESTION: MessageCircleQuestion,
 }
 
 /**

@@ -25,7 +25,25 @@ public final class ChatDtos {
             List<String> photoKeys,
             @Size(max = ChatStickers.MAX_KEY)
             String sticker,
-            Long replyToId) {
+            Long replyToId,
+            /** 부른 원우 (MeetupDetail.people 의 ref). 조용히 해 둔 톡방이어도 알림이 간다 */
+            @Size(max = ChatPolls.MAX_MENTIONS, message = "한 번에 10명까지 부를 수 있어요")
+            List<Long> mentions) {
+    }
+
+    /** 투표 만들기: 질문 하나 · 선택지 2~6개 · 여러 개 고르기 */
+    public record PollRequest(
+            @jakarta.validation.constraints.NotBlank(message = "무엇을 정할지 써 주세요")
+            @Size(max = 100, message = "질문은 100자까지 쓸 수 있어요")
+            String question,
+            @NotNull @Size(min = ChatPolls.MIN_OPTIONS, max = ChatPolls.MAX_OPTIONS, message = "선택지는 2~6개로 만들어 주세요")
+            List<@jakarta.validation.constraints.NotBlank(message = "빈 선택지는 넣을 수 없어요")
+                 @Size(max = 40, message = "선택지는 40자까지 쓸 수 있어요") String> options,
+            Boolean multiple) {
+    }
+
+    /** 투표하기: 고른 선택지 (비우면 투표 취소) */
+    public record VoteRequest(@NotNull @Size(max = ChatPolls.MAX_OPTIONS) List<Long> optionIds) {
     }
 
     public record ReadRequest(@NotNull Long lastId) {
@@ -80,7 +98,11 @@ public final class ChatDtos {
      */
     public record MessageView(Long id, ChatKind kind, PersonView sender, boolean mine, String body,
             String sticker, List<PhotoView> photos, boolean deleted, boolean hidden, Instant createdAt,
-            QuoteView reply, List<ReactionView> reactions) {
+            QuoteView reply, List<ReactionView> reactions,
+            /** 부른 원우 이름 (3교시 공개 규칙대로) · 나를 불렀는지 */
+            List<String> mentions, boolean mentionsMe,
+            /** 투표 메시지면 투표 (아니면 null) · canClose: 마감할 수 있다 (만든 사람 · 연 사람) */
+            ChatPolls.PollView poll, boolean canClosePoll) {
     }
 
     /**

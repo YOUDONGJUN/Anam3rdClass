@@ -21,6 +21,7 @@ import {
   MessagesSquare,
   PartyPopper,
   Pencil,
+  Repeat,
   Share2,
   Trash2,
   UserMinus,
@@ -38,6 +39,7 @@ import {
   useMeetup,
   useMeetupAction,
   useMyMeetups,
+  useStopSeries,
 } from '../api/queries'
 import type { MeetupDetail } from '../api/types'
 import { CategoryBadges } from '../components/CategoryBadge'
@@ -51,6 +53,8 @@ import { PersonName } from '../components/PersonName'
 import { PurposeTags } from '../components/PurposeTags'
 import { ReportDialog, type ReportTargetInfo } from '../components/ReportDialog'
 import { SettlementCard } from '../components/SettlementCard'
+import { QuestionsCard } from '../components/QuestionsCard'
+import { LinkifiedText } from '../components/LinkifiedText'
 import { StatusPill } from '../components/StatusPill'
 import { Button, ErrorState, Spinner } from '../components/ui'
 import { buttonClass, cardClass } from '../components/styles'
@@ -59,18 +63,7 @@ import { useNow } from '../lib/hooks'
 import { downloadIcs, googleCalendarUrl, type CalendarEvent } from '../lib/calendar'
 import { MAP_PROVIDERS } from '../lib/map'
 import { useServiceName } from '../lib/useServiceName'
-import {
-  CATEGORY,
-  findOverlap,
-  headcount,
-  hiddenNamesNote,
-  isLive,
-  lateJoinConfirm,
-  seatsCaption,
-  seatsToAdd,
-  showsLateJoin,
-  sortCategories,
-} from '../lib/meetup'
+import { CATEGORY, findOverlap, headcount, hiddenNamesNote, isLive, lateJoinConfirm, seatsCaption, seatsToAdd, showsLateJoin, sortCategories, weeklyLabelOf } from '../lib/meetup'
 import { isApp, shareLink } from '../lib/native'
 import { affiliation } from '../lib/person'
 import { formatDate, formatDateTime, formatDayLabel, formatRemaining, formatTime } from '../lib/time'
@@ -257,6 +250,44 @@ function CalendarCard({ m }: { m: MeetupDetail }) {
 }
 
 /** 연 사람(·대학원장): 빈자리를 기다리는 사람 수와 정원 늘리기. 누구인지는 보이지 않고, 거절은 없다 */
+/** 정기 3교시: 매주 언제 · 다음 회차 · (연 사람) 그만 열기 */
+function SeriesRow({ m }: { m: MeetupDetail }) {
+  const stop = useStopSeries()
+  const toast = useToast()
+  const s = m.series
+  if (!s) return null
+  return (
+    <div className="flex items-start gap-2.5">
+      <dt className="sr-only">정기 3교시</dt>
+      <Repeat className="mt-1 size-4 shrink-0 text-ink-3" aria-hidden />
+      <dd className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5">
+        <span className="font-semibold text-ink">
+          {s.active ? `매주 ${weeklyLabelOf(m.meetAt) ?? ''}` : '정기 3교시 (멈춤)'}
+        </span>
+        {s.active && s.nextAt && (
+          <span className="text-sm text-ink-3">다음 회차 · {formatDateTime(s.nextAt)} · 이번 모임이 끝나면 열려요</span>
+        )}
+        {s.canStop && (
+          <button
+            type="button"
+            disabled={stop.isPending}
+            className="hit text-[13px] font-semibold text-ink-3 underline underline-offset-2 hover:text-danger-ink"
+            onClick={() => {
+              if (!window.confirm('매주 다시 열기를 멈출까요? 이번 회차는 그대로예요.')) return
+              stop.mutate(m.id, {
+                onSuccess: () => toast.show('다음 주부터는 열지 않아요'),
+                onError: (e) => toast.show(e.message, 'error'),
+              })
+            }}
+          >
+            그만 열기
+          </button>
+        )}
+      </dd>
+    </div>
+  )
+}
+
 function WaitlistCard({ m }: { m: MeetupDetail }) {
   const addSeats = useAddSeats()
   const toast = useToast()
@@ -559,7 +590,7 @@ export function MeetupDetailPage() {
               <dt className="sr-only">장소</dt>
               <MapPin className="mt-1.5 size-4 shrink-0 text-ink-3" aria-hidden />
               <dd className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5">
-                <span className="min-w-0 font-semibold break-words text-ink">
+                <span className="min-w-0 font-semibold [overflow-wrap:anywhere] text-ink">
                   {m.place}
                   {m.region && <span className="ml-1.5 text-[13px] font-medium whitespace-nowrap text-ink-3">{m.region}</span>}
                 </span>
@@ -607,6 +638,7 @@ export function MeetupDetailPage() {
                 </dd>
               </div>
             )}
+            {m.series && <SeriesRow m={m} />}
             {(m.fee !== null || showsLateJoin(m)) && (
               <div className="flex items-center gap-2.5">
                 <dt className="sr-only">참여 방식</dt>
@@ -670,9 +702,13 @@ export function MeetupDetailPage() {
           {m.description && (
             <section className={`${cardClass} px-5 py-5`}>
               <h2 className="text-sm font-bold text-ink-3">한마디</h2>
-              <p className="mt-2 text-base leading-relaxed whitespace-pre-wrap text-ink">{m.description}</p>
+              <p className="mt-2 text-base leading-relaxed whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">
+                <LinkifiedText text={m.description} />
+              </p>
             </section>
           )}
+
+          <QuestionsCard m={m} />
 
           <section className={`${cardClass} px-4 py-5 sm:px-5`}>
             <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-1">

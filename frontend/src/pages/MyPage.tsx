@@ -12,11 +12,12 @@ import {
   Mail,
   MessageCircle,
   Minus,
+  MonitorSmartphone,
   Pencil,
   ShieldCheck,
   Trophy,
-  Users,
   UserX,
+  Users,
   X,
 } from 'lucide-react'
 import {
@@ -30,6 +31,7 @@ import {
   useRankingSetting,
   useUnblock,
   useUpdateMyProfile,
+  useLogoutOthers,
   useWithdraw,
 } from '../api/queries'
 import type { Member } from '../api/types'
@@ -39,6 +41,8 @@ import { MadeBy } from '../components/MadeBy'
 import { PayLinksFields } from '../components/PayLinksFields'
 import { RoleTag } from '../components/PersonName'
 import { PushSettings } from '../components/PushSettings'
+import { currentPushToken } from '../lib/native'
+import { currentWebEndpoint } from '../lib/webPush'
 import { SchoolBadge } from '../components/SchoolBadge'
 import { Button, Field, FormError, Segmented } from '../components/ui'
 import { cardClass, inputClass } from '../components/styles'
@@ -575,6 +579,7 @@ export function MyPage() {
   const { member, signOut } = useAuth()
   const config = useAuthConfig()
   const withdraw = useWithdraw()
+  const logoutOthers = useLogoutOthers()
   const toast = useToast()
   const navigate = useNavigate()
   const [editing, setEditing] = useState(false)
@@ -603,6 +608,14 @@ export function MyPage() {
         toast.show('탈퇴했어요. 그동안 함께해 줘서 고마워요')
         navigate('/welcome', { replace: true })
       },
+      onError: (e) => toast.show(e.message, 'error'),
+    })
+  }
+
+  function confirmLogoutOthers() {
+    if (!window.confirm('다른 폰 · PC 에서 모두 로그아웃할까요?\n\n이 기기는 그대로 쓰고, 다른 기기로는 알림도 가지 않아요.')) return
+    logoutOthers.mutate(currentPushToken() ?? currentWebEndpoint(), {
+      onSuccess: () => toast.show('다른 기기에서 모두 로그아웃했어요'),
       onError: (e) => toast.show(e.message, 'error'),
     })
   }
@@ -770,6 +783,11 @@ export function MyPage() {
             <span className="ml-auto truncate text-sm font-medium text-ink-3">{supportEmail}</span>
           </a>
         )}
+        <button type="button" onClick={confirmLogoutOthers} disabled={logoutOthers.isPending} className={rowClass}>
+          <MonitorSmartphone className="size-5 text-ink-3" aria-hidden />
+          다른 기기에서 모두 로그아웃
+          <span className="ml-auto hidden text-sm font-medium text-ink-3 sm:inline">폰을 잃어버렸을 때</span>
+        </button>
         <button
           type="button"
           onClick={() => {

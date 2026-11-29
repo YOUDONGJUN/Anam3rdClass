@@ -40,6 +40,12 @@ public class TestBeans {
         return new CapturingPushSender();
     }
 
+    @Bean
+    @Primary
+    CapturingWebPushSender capturingWebPushSender() {
+        return new CapturingWebPushSender();
+    }
+
     /** 푸시를 커밋 직후 같은 스레드에서 바로 보낸다 (요청이 끝나면 이미 보낸 상태라 바로 확인할 수 있다) */
     @Bean
     @Primary

@@ -132,3 +132,30 @@ export function markDeleted(messages: ChatMessage[], id: number): ChatMessage[] 
         : m,
   )
 }
+
+// ---------------- @멘션 ----------------
+
+/** 고른 원우 (이름은 이 화면에 보이는 그대로 — 가려졌으면 가린 이름) */
+export interface MentionPick {
+  name: string
+  ref: number
+}
+
+/**
+ * 커서 앞에서 쓰는 중인 "@검색어" (없으면 null). "@" 앞은 글 처음이거나 띄어쓰기여야 하고, 검색어에는 띄어쓰기가 없다.
+ * 예: "7시 @이안" (커서 끝) → { start: 3, query: '이안' }
+ */
+export function mentionQuery(text: string, caret: number): { start: number; query: string } | null {
+  const before = text.slice(0, caret)
+  const at = before.lastIndexOf('@')
+  if (at < 0) return null
+  if (at > 0 && !/\s/.test(before[at - 1])) return null
+  const query = before.slice(at + 1)
+  if (/\s/.test(query) || query.length > 12) return null
+  return { start: at, query }
+}
+
+/** 보낼 글에 "@이름"이 아직 남아 있는 원우만 (지웠으면 부르지 않는다) */
+export function mentionRefsIn(body: string, picks: MentionPick[]): number[] {
+  return [...new Set(picks.filter((p) => body.includes(`@${p.name}`)).map((p) => p.ref))]
+}

@@ -83,4 +83,17 @@ public interface ParticipationRepository extends JpaRepository<Participation, Lo
             """)
     List<com.anam3.ranking.RankingRide> findRides(@Param("since") java.time.Instant since,
             @Param("now") java.time.Instant now);
+
+    /**
+     * 이 사람과 실제로 모였던 3교시(성사돼 지났고 둘 이상)를 함께한 원우들 — 함께했던 원우의 새 3교시 알림.
+     * since 이후에 모인 3교시만 본다
+     */
+    @Query("""
+            select distinct o.member.id from Participation p join p.meetup m, Participation o
+            where o.meetup = m and p.member.id = :memberId and o.member.id <> :memberId
+              and m.canceled = false and m.meetAt < :now and m.meetAt >= :since
+              and m.participantCount >= coalesce(m.minPeople, 2)
+            """)
+    List<Long> findMetMemberIds(@Param("memberId") Long memberId, @Param("now") java.time.Instant now,
+            @Param("since") java.time.Instant since);
 }

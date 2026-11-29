@@ -80,6 +80,27 @@ public class ChatController {
     }
 
     /** 톡방 공지 올리기 · 내리기 (messageId 가 null) — 연 사람만 */
+    /** 투표 만들기 */
+    @PostMapping("/api/meetups/{id}/chat/polls")
+    public MessageView createPoll(@AuthenticationPrincipal LoginMember me, @PathVariable Long id,
+            @Valid @RequestBody ChatDtos.PollRequest req) {
+        return chat.createPoll(me, id, req);
+    }
+
+    /** 투표하기 · 바꾸기 · 취소(빈 목록) */
+    @PutMapping("/api/meetups/{id}/chat/{messageId}/vote")
+    public MessageView vote(@AuthenticationPrincipal LoginMember me, @PathVariable Long id,
+            @PathVariable Long messageId, @Valid @RequestBody ChatDtos.VoteRequest req) {
+        return chat.vote(me, id, messageId, req.optionIds());
+    }
+
+    /** 투표 마감: 만든 사람 · 연 사람 */
+    @PostMapping("/api/meetups/{id}/chat/{messageId}/close-poll")
+    public MessageView closePoll(@AuthenticationPrincipal LoginMember me, @PathVariable Long id,
+            @PathVariable Long messageId) {
+        return chat.closePoll(me, id, messageId);
+    }
+
     @PutMapping("/api/meetups/{id}/chat/pin")
     public PinResult pin(@AuthenticationPrincipal LoginMember me, @PathVariable Long id,
             @RequestBody PinRequest req) {

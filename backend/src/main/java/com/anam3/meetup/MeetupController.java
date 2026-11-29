@@ -30,9 +30,11 @@ import com.anam3.meetup.MeetupDtos.SeatsRequest;
 public class MeetupController {
 
     private final MeetupService meetupService;
+    private final MeetupSeriesService seriesService;
 
-    public MeetupController(MeetupService meetupService) {
+    public MeetupController(MeetupService meetupService, MeetupSeriesService seriesService) {
         this.meetupService = meetupService;
+        this.seriesService = seriesService;
     }
 
     /** scope = upcoming | past, board = school(우리 학교) | all(연합) */
@@ -71,6 +73,13 @@ public class MeetupController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@AuthenticationPrincipal LoginMember me, @PathVariable Long id) {
         meetupService.delete(me, id);
+    }
+
+    /** 정기 3교시 그만 열기 (이미 열린 회차는 그대로): 연 사람 · 대학원장 */
+    @PostMapping("/{id}/series/stop")
+    public MeetupDetail stopSeries(@AuthenticationPrincipal LoginMember me, @PathVariable Long id) {
+        seriesService.stop(me, id);
+        return meetupService.detail(me, id);
     }
 
     /** 지금 인원으로 확정 (무산된 3교시도 모임 전이면 되살린다): 연 사람 · 대학원장 */

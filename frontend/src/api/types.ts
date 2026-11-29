@@ -90,6 +90,14 @@ export type PushType =
   | 'CHAT'
   /** 함께한 3교시에 새 추억 */
   | 'MEMORY'
+  /** 한 번 모였던 원우가 새 3교시를 엶 */
+  | 'MET'
+  /** "오늘 한잔?" 손든 원우가 다 모였거나 3교시를 엶 */
+  | 'HAND'
+  /** 연 사람에게: 정기 3교시의 이번 주 회차를 열었거나 건너뜀 */
+  | 'SERIES'
+  /** 참여 전 질문 · 답 */
+  | 'QUESTION'
 
 /** 알림함의 한 줄 (푸시와 같은 내용) */
 export interface NotificationItem {
@@ -243,6 +251,15 @@ export interface MeetupSummary {
   location?: GeoPoint | null
   /** 장소의 지역 (예: 서울 성북구). 없으면 null */
   region?: string | null
+  /** 정기 3교시(매주)의 회차 */
+  weekly?: boolean
+}
+
+/** 정기 3교시: 다음 회차 · 멈출 수 있는지 */
+export interface MeetupSeries {
+  active: boolean
+  nextAt: string | null
+  canStop: boolean
 }
 
 export interface MeetupDetail extends MeetupSummary {
@@ -276,6 +293,8 @@ export interface MeetupDetail extends MeetupSummary {
   settlement: SettlementView | null
   /** 성사된 뒤 나간 원우 (그때 함께 있던 원우에게만). ref 는 나간 기록 번호 — 신고·차단할 때 left 와 함께 보낸다 */
   leftPeople: PersonView[]
+  /** 정기 3교시면 (아니면 null) */
+  series?: MeetupSeries | null
 }
 
 /** 정산에서 한 사람 몫 (계산한 사람은 빼고) */
@@ -467,6 +486,10 @@ export interface MeetupCreateInput {
   /** null 이면 참여비 없음 */
   fee: number | null
   feePrepaid: boolean
+  /** "오늘 한잔?" 손든 원우 알림에서 열었는지 */
+  fromHand?: boolean
+  /** 매주 같은 요일·시간에 다시 열기 */
+  repeatWeekly?: boolean
 }
 
 export type MeetupUpdateInput = Pick<
@@ -732,6 +755,33 @@ export interface ChatMessage {
   reply: ChatQuote | null
   /** 공감 (공감 순서대로. 지운·가린 메시지는 비어 있다) */
   reactions: ChatReaction[]
+  /** 부른 원우 이름 (3교시 공개 규칙대로) */
+  mentions?: string[]
+  /** 나를 불렀는지 */
+  mentionsMe?: boolean
+  /** 투표 메시지면 투표 */
+  poll?: ChatPoll | null
+  /** 투표를 마감할 수 있다 (만든 원우 · 연 사람) */
+  canClosePoll?: boolean
+}
+
+export interface ChatPollOption {
+  id: number
+  label: string
+  count: number
+  mine: boolean
+}
+
+/** 톡방 투표. 누가 무엇을 골랐는지는 보이지 않고 수만 보인다 */
+export interface ChatPoll {
+  question: string
+  multiple: boolean
+  closed: boolean
+  options: ChatPollOption[]
+  /** 투표한 사람 수 */
+  voters: number
+  /** 나도 투표했는지 */
+  voted: boolean
 }
 
 /** 다른 메시지를 한 줄로 (답장의 원래 메시지 · 톡방 공지) */
@@ -898,4 +948,92 @@ export interface WarnResult {
   kindLabel: string
   strike: number
   endsAt: string | null
+}
+
+// ---------------- 운영 오류 기록 (대학원장) ----------------
+
+export type ErrorSource = 'SERVER' | 'WEB' | 'APP'
+
+export interface ErrorLogItem {
+  id: number
+  source: ErrorSource
+  message: string
+  detail: string | null
+  path: string | null
+  userAgent: string | null
+  hits: number
+  firstSeenAt: string
+  lastSeenAt: string
+  resolved: boolean
+}
+
+export interface ErrorLogList {
+  items: ErrorLogItem[]
+  /** 해결 안 된 오류 수 */
+  open: number
+}
+
+// ---------------- "오늘 한잔?" 손들기 ----------------
+
+export interface HandStatus {
+  /** 내가 손들었는지 */
+  raised: boolean
+  /** 우리 학교에서 손든 원우 수 (누구인지는 없다) */
+  count: number
+  /** 이만큼 모이면 손든 원우에게 알린다 */
+  gather: number
+  /** 내 손이 내려가는 때 (손들었을 때만) */
+  expiresAt: string | null
+}
+
+// ---------------- 참여 전 질문 ----------------
+
+export interface MeetupQuestion {
+  id: number
+  /** 묻는 사람 (나 · 대학원장에게만 실명, 다른 사람에게는 가려서) */
+  asker: PersonView
+  body: string
+  answer: string | null
+  answeredAt: string | null
+  createdAt: string
+  mine: boolean
+  canDelete: boolean
+}
+
+export interface MeetupQuestions {
+  items: MeetupQuestion[]
+  canAsk: boolean
+  canAnswer: boolean
+}
+
+// ---------------- 운영 지표 (대학원장) ----------------
+
+export interface MetricsWeek {
+  /** 그 주 월요일 (YYYY-MM-DD, 한국 날짜) */
+  weekStart: string
+  opened: number
+  gathered: number
+  failed: number
+  joins: number
+  chats: number
+  signups: number
+  activeMembers: number
+}
+
+export interface MetricsSchool {
+  schoolId: number
+  name: string
+  members: number
+  opened: number
+  gathered: number
+  activeMembers: number
+}
+
+export interface AdminMetrics {
+  weeks: MetricsWeek[]
+  /** 최근 4주 */
+  schools: MetricsSchool[]
+  /** 최근 4주 성사율 (끝난 3교시가 없으면 null) */
+  gatherRate: number | null
+  totalMembers: number
 }

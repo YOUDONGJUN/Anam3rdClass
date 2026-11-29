@@ -293,3 +293,22 @@ export function optionsSummary(o: {
   parts.push(o.fee === null ? '참여비 없음' : `참여비 ${o.fee.toLocaleString('ko-KR')}원`)
   return parts.join(' · ')
 }
+
+const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
+
+/** 3교시 만들기 입력값 "2026-03-05T19:00"(한국 시간) → "목요일 19:00" (정기 3교시 안내) */
+export function weeklyLabel(meetAt: string): string | null {
+  const d = new Date(`${meetAt}:00+09:00`)
+  if (Number.isNaN(d.getTime())) return null
+  return weeklyLabelOf(d.toISOString())
+}
+
+/** 시각(ISO) → 한국 시간 "목요일 19:00" */
+export function weeklyLabelOf(iso: string): string | null {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return null
+  const kst = new Date(d.getTime() + 9 * 60 * 60_000)
+  const hh = String(kst.getUTCHours()).padStart(2, '0')
+  const mm = String(kst.getUTCMinutes()).padStart(2, '0')
+  return `${WEEKDAYS[kst.getUTCDay()]}요일 ${hh}:${mm}`
+}

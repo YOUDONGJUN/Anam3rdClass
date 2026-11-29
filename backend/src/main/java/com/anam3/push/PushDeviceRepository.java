@@ -21,7 +21,7 @@ public interface PushDeviceRepository extends JpaRepository<PushDevice, Long> {
 
     /** 이 회원들의 기기 (활동 중인 회원만) */
     @Query("""
-            select new com.anam3.push.PushTarget(m.id, m.pushOff, d.token)
+            select new com.anam3.push.PushTarget(m.id, m.pushOff, d.token, d.platform, d.p256dh, d.authSecret)
             from PushDevice d join d.member m
             where m.id in :memberIds and m.status = :active
             """)
@@ -30,7 +30,7 @@ public interface PushDeviceRepository extends JpaRepository<PushDevice, Long> {
 
     /** 한 학교 원우 모두의 기기 (활동 중인 회원만) */
     @Query("""
-            select new com.anam3.push.PushTarget(m.id, m.pushOff, d.token)
+            select new com.anam3.push.PushTarget(m.id, m.pushOff, d.token, d.platform, d.p256dh, d.authSecret)
             from PushDevice d join d.member m
             where m.school.id = :schoolId and m.status = :active
             """)
@@ -38,7 +38,7 @@ public interface PushDeviceRepository extends JpaRepository<PushDevice, Long> {
 
     /** 한 학교 한 기수 원우의 기기 (활동 중인 회원만) — 우리 기수만 3교시 */
     @Query("""
-            select new com.anam3.push.PushTarget(m.id, m.pushOff, d.token)
+            select new com.anam3.push.PushTarget(m.id, m.pushOff, d.token, d.platform, d.p256dh, d.authSecret)
             from PushDevice d join d.member m
             where m.school.id = :schoolId and m.cohort = :cohort and m.status = :active
             """)
@@ -47,7 +47,7 @@ public interface PushDeviceRepository extends JpaRepository<PushDevice, Long> {
 
     /** 다섯 학교 원우 모두의 기기 (활동 중인 회원만) */
     @Query("""
-            select new com.anam3.push.PushTarget(m.id, m.pushOff, d.token)
+            select new com.anam3.push.PushTarget(m.id, m.pushOff, d.token, d.platform, d.p256dh, d.authSecret)
             from PushDevice d join d.member m
             where m.status = :active
             """)
@@ -60,4 +60,9 @@ public interface PushDeviceRepository extends JpaRepository<PushDevice, Long> {
     @Modifying
     @Query("delete from PushDevice d where d.member.id = :memberId")
     int deleteAllOfMember(@Param("memberId") Long memberId);
+
+    /** 이 기기만 남기고 이 회원의 기기를 지운다 (다른 기기에서 모두 로그아웃) */
+    @Modifying
+    @Query("delete from PushDevice d where d.member.id = :memberId and d.token <> :keep")
+    int deleteOthersOfMember(@Param("memberId") Long memberId, @Param("keep") String keep);
 }

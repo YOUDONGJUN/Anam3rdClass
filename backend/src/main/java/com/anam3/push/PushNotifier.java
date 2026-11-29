@@ -18,6 +18,9 @@ import com.anam3.common.RateLimits;
 import com.anam3.meetup.Meetup;
 import com.anam3.meetup.MeetupRepository;
 import com.anam3.meetup.ParticipationRepository;
+import com.anam3.member.Member;
+import com.anam3.member.MemberRepository;
+import com.anam3.member.MemberStatus;
 import com.anam3.notice.Notice;
 import com.anam3.notice.NoticeRepository;
 import com.anam3.safety.MemberBlockRepository;
@@ -51,6 +54,8 @@ public class PushNotifier {
      * 열고 지우기를 되풀이해 모두에게 알림을 퍼붓지 못하게 한다 (넘으면 3교시는 열리고 알림만 안 간다)
      */
     static final int DAILY_ANNOUNCEMENTS_PER_HOST = 3;
+    /** 함께했던 원우: 이 기간 안에 함께 모였던 사람 */
+    static final Duration MET_WINDOW = Duration.ofDays(365);
 
     private final PushService push;
     private final ParticipationRepository participations;
@@ -59,12 +64,14 @@ public class PushNotifier {
     private final SettlementRepository settlements;
     private final SettlementShareRepository settlementShares;
     private final MemberBlockRepository blocks;
+    private final MemberRepository members;
     private final Clock clock;
     private final RateLimiter announcementsPerHost;
 
     public PushNotifier(PushService push, ParticipationRepository participations, MeetupRepository meetups,
             NoticeRepository notices, SettlementRepository settlements, SettlementShareRepository settlementShares,
-            MemberBlockRepository blocks, Clock clock, RateLimits limits) {
+            MemberBlockRepository blocks, MemberRepository members, Clock clock, RateLimits limits) {
+        this.members = members;
         this.push = push;
         this.participations = participations;
         this.meetups = meetups;
@@ -171,18 +178,42 @@ public class PushNotifier {
     }
 
     private void announce(Meetup meetup) {
+        Set<Long> except = hostAndBlocked(meetup);
+        // 함께했던 원우에게는 "함께했던 원우의 새 3교시"로 먼저 (받은 사람은 학교 전체 알림에서 뺀다 — 두 번 울리지 않게)
+        except.addAll(metOpened(meetup, except));
         if (meetup.isFederated()) {
-            federationOpened(meetup);
+            federationOpened(meetup, except);
         } else {
-            schoolOpened(meetup);
+            schoolOpened(meetup, except);
         }
+    }
+
+    /** 한 해 동안 연 사람과 실제로 모였던 원우 중 이 3교시를 볼 수 있는 사람에게. 알림을 받는 사람들을 돌려준다 */
+    private Set<Long> metOpened(Meetup meetup, Set<Long> except) {
+        Instant now = clock.instant();
+        List<Long> met = participations.findMetMemberIds(meetup.getHost().getId(), now, now.minus(MET_WINDOW))
+                .stream().filter(id -> !except.contains(id)).toList();
+        if (met.isEmpty()) {
+            return Set.of();
+        }
+        List<Long> to = members.findAllById(met).stream()
+                .filter(m -> m.getStatus() == MemberStatus.ACTIVE)
+                .filter(m -> meetup.isOpenTo(m.getSchool().getId(), m.getCohort()))
+                .map(Member::getId).toList();
+        return push.send(to, new PushMessage(PushType.MET, "함께했던 원우의 새 3교시",
+                meetup.getTitle() + " · " + WHEN.format(meetup.getMeetAt()) + " · " + meetup.getPlace(), path(meetup),
+                "meetup-" + meetup.getId()));
     }
 
     /** 새 연합 3교시: 다섯 학교 원우 모두에게 (연 사람, 연 사람과 차단 관계인 사람 빼고) */
     public void federationOpened(Meetup meetup) {
+        federationOpened(meetup, hostAndBlocked(meetup));
+    }
+
+    private void federationOpened(Meetup meetup, Set<Long> except) {
         push.broadcast(null, new PushMessage(PushType.FEDERATION, "새 연합 3교시",
                 meetup.getSchool().getShortName() + " · " + meetup.getTitle() + " · " + WHEN.format(meetup.getMeetAt()),
-                path(meetup), "meetup-" + meetup.getId()), hostAndBlocked(meetup));
+                path(meetup), "meetup-" + meetup.getId()), except);
     }
 
     /**
@@ -190,15 +221,19 @@ public class PushNotifier {
      * 이름은 넣지 않는다
      */
     public void schoolOpened(Meetup meetup) {
+        schoolOpened(meetup, hostAndBlocked(meetup));
+    }
+
+    private void schoolOpened(Meetup meetup, Set<Long> except) {
         Integer cohort = meetup.getOnlyCohort();
         PushMessage message = new PushMessage(PushType.SCHOOL, cohort == null ? "새 3교시" : "새 " + cohort + "기 3교시",
                 meetup.getTitle() + " · " + WHEN.format(meetup.getMeetAt()) + " · " + meetup.getPlace(), path(meetup),
                 "meetup-" + meetup.getId());
         Long schoolId = meetup.getSchool().getId();
         if (cohort == null) {
-            push.broadcast(schoolId, message, hostAndBlocked(meetup));
+            push.broadcast(schoolId, message, except);
         } else {
-            push.broadcastCohort(schoolId, cohort, message, hostAndBlocked(meetup));
+            push.broadcastCohort(schoolId, cohort, message, except);
         }
     }
 

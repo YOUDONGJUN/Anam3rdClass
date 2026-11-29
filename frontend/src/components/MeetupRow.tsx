@@ -1,6 +1,6 @@
 import { Link } from 'react-router'
 import { MeetupOptionTags } from './MeetupOptionTags'
-import { Check, MapPin } from 'lucide-react'
+import { Check, MapPin, Repeat } from 'lucide-react'
 import type { MeetupSummary } from '../api/types'
 import { useMeetupAction, useMyMeetups } from '../api/queries'
 import { formatDistance } from '../lib/geo'
@@ -116,7 +116,7 @@ export function MeetupRow({
       <div className="min-w-0 flex-1">
         <div className="flex items-start gap-2">
           <CategoryBadges categories={meetup.categories} size="sm" />
-          <h3 className="min-w-0 flex-1 pt-0.5 text-base leading-snug font-bold text-ink">
+          <h3 className="min-w-0 flex-1 pt-0.5 text-base leading-snug font-bold text-ink [overflow-wrap:anywhere]">
             <Link
               to={`/meetups/${meetup.id}`}
               state={backLabel ? { backLabel } : undefined}
@@ -130,6 +130,12 @@ export function MeetupRow({
 
         <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-2">
           <AudienceBadge meetup={meetup} />
+          {meetup.weekly && (
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-surface-2 px-1.5 py-0.5 text-[12px] font-bold text-ink-2">
+              <Repeat className="size-3" aria-hidden />
+              매주
+            </span>
+          )}
           <p className="flex max-w-full min-w-0 items-center gap-1">
             <MapPin className="size-3.5 shrink-0 text-ink-3" aria-hidden />
             <span className="truncate">{meetup.place}</span>

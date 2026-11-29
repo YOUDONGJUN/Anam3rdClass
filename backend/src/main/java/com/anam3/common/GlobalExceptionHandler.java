@@ -21,6 +21,12 @@ public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
+    private final com.anam3.ops.ErrorLogService errorLog;
+
+    public GlobalExceptionHandler(com.anam3.ops.ErrorLogService errorLog) {
+        this.errorLog = errorLog;
+    }
+
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<ErrorResponse> handleApi(ApiException e) {
         return ResponseEntity.status(e.getStatus()).body(new ErrorResponse(e.getCode(), e.getMessage()));
@@ -60,13 +66,14 @@ public class GlobalExceptionHandler {
 
     /** 그 밖의 예상 못 한 오류: 화면에 빈 오류가 뜨지 않게 같은 모양으로 (자세한 건 로그에) */
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<ErrorResponse> handleUnexpected(Exception e) {
+    public ResponseEntity<ErrorResponse> handleUnexpected(Exception e, jakarta.servlet.http.HttpServletRequest request) {
         // 스프링이 상태 코드를 정해 둔 오류(빠진 요청 값 등)는 그 코드 그대로
         if (e instanceof org.springframework.web.ErrorResponse spring && !spring.getStatusCode().is5xxServerError()) {
             return ResponseEntity.status(spring.getStatusCode())
                     .body(new ErrorResponse("BAD_REQUEST", "요청을 처리하지 못했어요. 다시 시도해 주세요"));
         }
         log.error("처리하지 못한 오류", e);
+        errorLog.recordServer(e, request.getMethod() + " " + request.getRequestURI());
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(new ErrorResponse("INTERNAL", "문제가 생겼어요. 잠시 후 다시 시도해 주세요"));
     }

@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -21,6 +22,8 @@ import com.anam3.member.Member;
 import com.anam3.member.MemberRepository;
 import com.anam3.member.MemberResponse;
 import com.anam3.member.MemberStatus;
+import com.anam3.push.web.WebPushSender;
+import com.anam3.push.web.WebSubscription;
 
 /**
  * 앱 푸시: 기기 등록, 받을 알림 종류, 보내기.
@@ -35,17 +38,19 @@ public class PushService {
     private final PushDeviceRepository devices;
     private final MemberRepository members;
     private final PushSender sender;
+    private final WebPushSender webSender;
     private final PushDispatcher dispatcher;
     private final NotificationService notifications;
     private final TransactionTemplate newTx;
     private final Clock clock;
 
     public PushService(PushDeviceRepository devices, MemberRepository members, PushSender sender,
-            PushDispatcher dispatcher, NotificationService notifications,
+            WebPushSender webSender, PushDispatcher dispatcher, NotificationService notifications,
             PlatformTransactionManager transactionManager, Clock clock) {
         this.devices = devices;
         this.members = members;
         this.sender = sender;
+        this.webSender = webSender;
         this.dispatcher = dispatcher;
         this.notifications = notifications;
         this.newTx = new TransactionTemplate(transactionManager);
@@ -61,8 +66,42 @@ public class PushService {
         devices.findByToken(token).ifPresentOrElse(
                 device -> device.seen(member, platform, now),
                 () -> devices.save(new PushDevice(member, token, platform, now)));
+        trim(viewer.id());
+    }
+
+    /** 브라우저가 웹 푸시를 구독함 (이 브라우저로 내 알림을 보내 주세요). 알려진 푸시 서비스 주소만 받는다 */
+    @Transactional
+    public void registerWeb(LoginMember viewer, String endpoint, String p256dh, String auth) {
+        if (!WebSubscription.isValid(endpoint, p256dh, auth)) {
+            throw ApiException.badRequest("WEB_PUSH_INVALID", "이 브라우저에서는 알림을 켤 수 없어요");
+        }
+        Instant now = clock.instant();
+        Member member = members.getReferenceById(viewer.id());
+        String url = endpoint.strip();
+        devices.findByToken(url).ifPresentOrElse(
+                device -> device.seenWeb(member, p256dh.strip(), auth.strip(), now),
+                () -> devices.save(PushDevice.web(member, url, p256dh.strip(), auth.strip(), now)));
+        trim(viewer.id());
+    }
+
+    /** 브라우저 구독에 쓰는 서버 공개 키 */
+    public String webPublicKey() {
+        return webSender.publicKey();
+    }
+
+    /** 다른 기기에서 모두 로그아웃: 이 기기(keepToken) 말고는 알림을 보내지 않는다 */
+    @Transactional
+    public void forgetOtherDevices(Long memberId, String keepToken) {
+        if (keepToken == null || keepToken.isBlank()) {
+            devices.deleteAllOfMember(memberId);
+        } else {
+            devices.deleteOthersOfMember(memberId, keepToken.strip());
+        }
+    }
+
+    private void trim(Long memberId) {
         devices.flush();
-        List<PushDevice> mine = devices.findAllOfMember(viewer.id());
+        List<PushDevice> mine = devices.findAllOfMember(memberId);
         if (mine.size() > MAX_DEVICES_PER_MEMBER) {
             devices.deleteAll(mine.subList(MAX_DEVICES_PER_MEMBER, mine.size()));
         }
@@ -94,12 +133,12 @@ public class PushService {
      * 이 회원들에게 (활동 중이고 이 종류를 끄지 않은 사람만).
      * 알림함에도 담는다 — 기기가 없는 웹 사용자도, 이 종류의 푸시를 끈 사람도 알림함에서는 본다
      */
-    public void send(Collection<Long> memberIds, PushMessage message) {
+    public Set<Long> send(Collection<Long> memberIds, PushMessage message) {
         if (memberIds.isEmpty()) {
-            return;
+            return Set.of();
         }
         notifications.record(memberIds, message);
-        deliver(devices.findTargets(memberIds, MemberStatus.ACTIVE), message, Set.of());
+        return deliver(devices.findTargets(memberIds, MemberStatus.ACTIVE), message, Set.of());
     }
 
     /** 폰 알림만 (알림함에는 담지 않는다 — 톡 메시지처럼 자주 오는 것) */
@@ -123,17 +162,18 @@ public class PushService {
         deliver(devices.findCohortTargets(schoolId, cohort, MemberStatus.ACTIVE), message, except);
     }
 
-    private void deliver(List<PushTarget> targets, PushMessage message, Set<Long> except) {
-        List<String> tokens = targets.stream()
+    /** 보낼 기기가 있어 이 알림을 받는 회원들을 돌려준다 */
+    private Set<Long> deliver(List<PushTarget> targets, PushMessage message, Set<Long> except) {
+        Set<String> seen = new HashSet<>();
+        List<PushTarget> to = targets.stream()
                 .filter(t -> !except.contains(t.memberId()))
                 .filter(t -> !PushType.parseList(t.pushOff()).contains(message.type()))
-                .map(PushTarget::token)
-                .distinct()
+                .filter(t -> seen.add(t.token()))
                 .toList();
-        if (tokens.isEmpty()) {
-            return;
+        if (to.isEmpty()) {
+            return Set.of();
         }
-        Runnable task = () -> sendAll(tokens, message);
+        Runnable task = () -> sendAll(to, message);
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
@@ -144,13 +184,19 @@ public class PushService {
         } else {
             dispatcher.dispatch(task);
         }
+        Set<Long> receivers = new HashSet<>();
+        to.forEach(t -> receivers.add(t.memberId()));
+        return receivers;
     }
 
-    private void sendAll(List<String> tokens, PushMessage message) {
+    private void sendAll(List<PushTarget> targets, PushMessage message) {
         List<String> invalid = new ArrayList<>();
-        for (String token : tokens) {
-            if (sender.send(token, message) == PushSender.Result.INVALID_TOKEN) {
-                invalid.add(token);
+        for (PushTarget target : targets) {
+            PushSender.Result result = target.isWeb()
+                    ? webSender.send(target.webSubscription(), message)
+                    : sender.send(target.token(), message);
+            if (result == PushSender.Result.INVALID_TOKEN) {
+                invalid.add(target.token());
             }
         }
         if (!invalid.isEmpty()) {

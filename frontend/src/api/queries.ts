@@ -1,9 +1,12 @@
 // react-query 훅 모음. 화면은 여기 훅만 쓰고 api() 를 직접 부르지 않는다.
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useAuth } from '../auth/AuthContext'
-import { api } from './client'
+import { api, setToken } from './client'
 import type {
   About,
+  AdminMetrics,
+  HandStatus,
+  MeetupQuestions,
   AdminAction,
   AdminMember,
   AdminStats,
@@ -14,6 +17,7 @@ import type {
   ChatRooms,
   Contact,
   DevMember,
+  ErrorLogList,
   FeedbackInput,
   FeedbackPending,
   FeedbackStats,
@@ -75,6 +79,8 @@ export const keys = {
   chats: ['chats'] as const,
   memories: ['memories'] as const,
   meetupMemories: (id: number) => ['memories', 'meetup', id] as const,
+  hands: ['hands'] as const,
+  questions: (id: number) => ['questions', id] as const,
 }
 
 // ---------------- 알림함 ----------------
@@ -203,6 +209,8 @@ function afterMeetupChange(qc: QueryClient, detail: MeetupDetail) {
   qc.invalidateQueries({ queryKey: keys.places })
   qc.invalidateQueries({ queryKey: keys.mySettlements })
   qc.invalidateQueries({ queryKey: keys.myWaits })
+  // 3교시를 열거나 참여하면 손든 것이 내려간다
+  qc.invalidateQueries({ queryKey: keys.hands })
 }
 
 export function useCreateMeetup() {
@@ -245,6 +253,67 @@ export function useMeetupAction() {
       afterMeetupChange(qc, d)
       if (action === 'join' || action === 'wait') askPushOnce()
     },
+  })
+}
+
+/** 정기 3교시 그만 열기 (이미 열린 회차는 그대로) */
+export function useStopSeries() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: number) => api<MeetupDetail>(`/api/meetups/${id}/series/stop`, { method: 'POST' }),
+    onSuccess: (d) => afterMeetupChange(qc, d),
+  })
+}
+
+// ---------------- "오늘 한잔?" 손들기 ----------------
+
+export function useHands(enabled = true) {
+  return useQuery({
+    queryKey: keys.hands,
+    queryFn: () => api<HandStatus>('/api/hands'),
+    enabled,
+    refetchInterval: 60_000,
+  })
+}
+
+/** 손들기(true) · 내리기(false) */
+export function useRaiseHand() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (raise: boolean) => api<HandStatus>('/api/hands', { method: raise ? 'PUT' : 'DELETE' }),
+    onSuccess: (status, raise) => {
+      qc.setQueryData(keys.hands, status)
+      if (raise) askPushOnce()
+    },
+  })
+}
+
+// ---------------- 참여 전 질문 ----------------
+
+export function useQuestions(meetupId: number, enabled = true) {
+  return useQuery({
+    queryKey: keys.questions(meetupId),
+    queryFn: () => api<MeetupQuestions>(`/api/meetups/${meetupId}/questions`),
+    enabled,
+  })
+}
+
+export type QuestionAction =
+  | { kind: 'ask'; body: string }
+  | { kind: 'answer'; id: number; answer: string }
+  | { kind: 'delete'; id: number }
+
+export function useQuestionAction(meetupId: number) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (a: QuestionAction) => {
+      const base = `/api/meetups/${meetupId}/questions`
+      if (a.kind === 'ask') return api<MeetupQuestions>(base, { method: 'POST', body: { body: a.body } })
+      if (a.kind === 'answer')
+        return api<MeetupQuestions>(`${base}/${a.id}/answer`, { method: 'PUT', body: { answer: a.answer } })
+      return api<MeetupQuestions>(`${base}/${a.id}`, { method: 'DELETE' })
+    },
+    onSuccess: (list) => qc.setQueryData(keys.questions(meetupId), list),
   })
 }
 
@@ -555,6 +624,15 @@ export function useChangePassword() {
   })
 }
 
+/** 다른 기기에서 모두 로그아웃 → 이 기기는 새 토큰으로 그대로 쓴다. 이 기기의 알림은 남긴다 */
+export function useLogoutOthers() {
+  return useMutation({
+    mutationFn: (keepToken: string | null) =>
+      api<{ token: string }>('/api/me/logout-others', { method: 'POST', body: { keepToken } }),
+    onSuccess: (res) => setToken(res.token),
+  })
+}
+
 /** 탈퇴 — 되돌릴 수 없다 */
 export function useWithdraw() {
   return useMutation({ mutationFn: () => api<void>('/api/me', { method: 'DELETE' }) })
@@ -576,6 +654,38 @@ export function useAdminMeetups() {
 
 export function useAdminReports() {
   return useQuery({ queryKey: [...keys.admin, 'reports'], queryFn: () => api<Report[]>('/api/admin/reports') })
+}
+
+/** 운영 지표 (대학원장 전용): 최근 8주 · 학교별 최근 4주 */
+export function useAdminMetrics(enabled = true) {
+  return useQuery({
+    queryKey: [...keys.admin, 'metrics'],
+    queryFn: () => api<AdminMetrics>('/api/admin/metrics'),
+    enabled,
+    staleTime: 5 * 60_000,
+  })
+}
+
+/** 운영 오류 기록 (대학원장 전용) */
+export function useAdminErrors(enabled = true) {
+  return useQuery({
+    queryKey: [...keys.admin, 'errors'],
+    queryFn: () => api<ErrorLogList>('/api/admin/errors'),
+    enabled,
+    refetchInterval: 60_000,
+  })
+}
+
+/** 오류 해결 표시: id 가 없으면 모두 */
+export function useResolveError() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: number | null) =>
+      api<ErrorLogList>(id === null ? '/api/admin/errors/resolve-all' : `/api/admin/errors/${id}/resolve`, {
+        method: 'POST',
+      }),
+    onSuccess: (list) => qc.setQueryData([...keys.admin, 'errors'], list),
+  })
 }
 
 /** 관리자 조치 기록 (대학원장 전용): 최근 200건 */

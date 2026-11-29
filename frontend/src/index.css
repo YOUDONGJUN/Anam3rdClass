@@ -328,6 +328,29 @@
     -webkit-tap-highlight-color: transparent;
   }
 
+  /*
+   * 화면이 옆으로 밀리지 않게 (폰 · 앱에서 좌우에 빈 공간이 생기던 문제).
+   * 무엇이 화면보다 넓어져도 가로로는 잘라 낸다. clip 은 스크롤 영역을 만들지 않아 sticky 머리글이 그대로 붙는다.
+   * 가로로 끌어당기는 고무줄 효과도 끈다 (세로는 그대로)
+   */
+  html,
+  body {
+    max-width: 100%;
+    overflow-x: clip;
+    overscroll-behavior-x: none;
+  }
+
+  @supports not (overflow: clip) {
+    body {
+      overflow-x: hidden;
+    }
+  }
+
+  #root {
+    max-width: 100%;
+    min-width: 0;
+  }
+
   /* 스크롤바는 그리지 않는다 (스크롤은 그대로 된다) */
   * {
     scrollbar-width: none;

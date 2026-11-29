@@ -129,6 +129,10 @@ public class Meetup {
     @Column(name = "announce_pending", nullable = false)
     private boolean announcePending;
 
+    /** 정기 3교시(매주)의 회차면 그 정기 번호 (MeetupSeriesService) */
+    @Column(name = "series_id")
+    private Long seriesId;
+
     protected Meetup() {
     }
 
@@ -352,6 +356,14 @@ public class Meetup {
     public void cancel(Instant now) {
         this.canceled = true;
         this.updatedAt = now;
+    }
+
+    public void joinSeries(Long seriesId) {
+        this.seriesId = seriesId;
+    }
+
+    public Long getSeriesId() {
+        return seriesId;
     }
 
     public Long getId() {

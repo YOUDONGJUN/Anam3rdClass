@@ -4,6 +4,7 @@ import { api, ApiError, getToken, setToken, setUnauthorizedHandler, subscribeTok
 import type { AuthResponse, Member } from '../api/types'
 import { clearReturnPath, clearSignupProgress } from '../lib/kakao'
 import { currentPushToken } from '../lib/native'
+import { currentWebEndpoint } from '../lib/webPush'
 import { AuthContext, type AuthState } from './AuthContext'
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -21,6 +22,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // 앱: 이 폰으로 그 사람 알림을 그만 보낸다 (로그인 없이 토큰만으로)
     const pushToken = currentPushToken()
     if (pushToken) void api('/api/push/unregister', { method: 'POST', body: { token: pushToken } }).catch(() => {})
+    // 웹: 로그아웃한 브라우저로는 알림을 보내지 않는다 (구독은 남겨 두고 다음 로그인 때 다시 알린다)
+    const endpoint = currentWebEndpoint()
+    if (endpoint) void api('/api/push/unregister', { method: 'POST', body: { token: endpoint } }).catch(() => {})
     setToken(null)
     setMember(null)
     setStatus('guest')

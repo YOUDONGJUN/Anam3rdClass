@@ -11,6 +11,7 @@ import java.util.Locale;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.anam3.auth.JwtService;
 import com.anam3.auth.LoginMember;
 import com.anam3.chat.ChatService;
 import com.anam3.common.ApiException;
@@ -42,6 +43,7 @@ public class AccountService {
     private final SchoolService schoolService;
     private final MemoryService memories;
     private final ChatService chat;
+    private final JwtService jwt;
     private final Clock clock;
 
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("M월 d일", Locale.KOREAN)
@@ -49,8 +51,9 @@ public class AccountService {
 
     public AccountService(MemberRepository members, MeetupRepository meetups, ParticipationRepository participations,
             MemberBlockRepository blocks, PushService push, PushNotifier notifier, MeetupWaitRepository waits,
-            SchoolService schoolService, MemoryService memories, ChatService chat, Clock clock) {
+            SchoolService schoolService, MemoryService memories, ChatService chat, JwtService jwt, Clock clock) {
         this.chat = chat;
+        this.jwt = jwt;
         this.members = members;
         this.memories = memories;
         this.meetups = meetups;
@@ -61,6 +64,19 @@ public class AccountService {
         this.waits = waits;
         this.schoolService = schoolService;
         this.clock = clock;
+    }
+
+    /**
+     * 다른 기기에서 모두 로그아웃: 지금까지 받은 로그인 토큰을 모두 끊고, 이 기기만 새 토큰으로 이어서 쓴다.
+     * 다른 기기로는 알림도 보내지 않는다 (keepToken: 이 기기의 앱 푸시 토큰 또는 브라우저 푸시 주소)
+     */
+    @Transactional
+    public String logoutOthers(LoginMember viewer, String keepToken) {
+        Member member = members.findWithSchool(viewer.id())
+                .orElseThrow(() -> ApiException.notFound("회원 정보를 찾을 수 없어요"));
+        member.revokeLogins();
+        push.forgetOtherDevices(member.getId(), keepToken);
+        return jwt.issue(member);
     }
 
     /** 예전 회원이나 약관이 바뀐 뒤 들어온 회원이 지금 약관에 동의한다 (새로 가입하는 사람은 가입할 때 동의한다) */

@@ -28,6 +28,15 @@ export interface ChatDraft {
   photos?: Blob[]
   sticker?: string | null
   reply?: ChatQuote | null
+  /** 부를 원우 (참여자 ref) */
+  mentions?: number[]
+}
+
+/** 투표 만들기 */
+export interface PollDraft {
+  question: string
+  options: string[]
+  multiple: boolean
 }
 
 /** 아직 서버에 닿지 않은 내 메시지 (보내는 중 · 실패) */
@@ -39,6 +48,7 @@ export interface PendingMessage {
   previews: string[]
   sticker: string | null
   reply: ChatQuote | null
+  mentions: number[]
   status: 'sending' | 'failed'
   createdAt: string
 }
@@ -185,7 +195,10 @@ export function useChatRoom(meetupId: number) {
         message = await api<ChatMessage>(base, { method: 'POST', body: { sticker: p.sticker, replyToId } })
       } else {
         const photoKeys = await uploadPhotos(`${base}/uploads`, p.photos)
-        message = await api<ChatMessage>(base, { method: 'POST', body: { body: p.body, photoKeys, replyToId } })
+        message = await api<ChatMessage>(base, {
+          method: 'POST',
+          body: { body: p.body, photoKeys, replyToId, mentions: p.mentions },
+        })
       }
       take([message])
       if (p.photos.length > 0) {
@@ -226,6 +239,7 @@ export function useChatRoom(meetupId: number) {
         previews: photos.map((b) => URL.createObjectURL(b)),
         sticker: draft.sticker ?? null,
         reply: draft.reply ?? null,
+        mentions: draft.mentions ?? [],
         status: 'sending',
         createdAt: new Date().toISOString(),
       }
@@ -276,6 +290,39 @@ export function useChatRoom(meetupId: number) {
       }
     },
     [base, refreshMessage],
+  )
+
+  /** 투표 만들기 */
+  const createPoll = useCallback(
+    async (draft: PollDraft) => {
+      const message = await api<ChatMessage>(`${base}/polls`, { method: 'POST', body: draft })
+      take([message])
+      void qc.invalidateQueries({ queryKey: keys.chats })
+    },
+    [base, take, qc],
+  )
+
+  /** 투표하기 · 바꾸기 · 취소(빈 목록) */
+  const vote = useCallback(
+    async (messageId: number, optionIds: number[]) => {
+      try {
+        const fresh = await api<ChatMessage>(`${base}/${messageId}/vote`, { method: 'PUT', body: { optionIds } })
+        setMessages((prev) => prev.map((m) => (m.id === messageId ? fresh : m)))
+      } catch (e) {
+        void refreshMessage(messageId)
+        throw e
+      }
+    },
+    [base, refreshMessage],
+  )
+
+  /** 투표 마감 (만든 원우 · 연 사람) */
+  const closePoll = useCallback(
+    async (messageId: number) => {
+      const fresh = await api<ChatMessage>(`${base}/${messageId}/close-poll`, { method: 'POST' })
+      setMessages((prev) => prev.map((m) => (m.id === messageId ? fresh : m)))
+    },
+    [base],
   )
 
   /** 톡방 공지 올리기 · 내리기(null) — 연 사람만 */
@@ -386,6 +433,9 @@ export function useChatRoom(meetupId: number) {
     remove,
     react,
     pin,
+    createPoll,
+    vote,
+    closePoll,
     markRead,
     setMuted,
   }

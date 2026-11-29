@@ -1,0 +1,53 @@
+name: 서비스 상태 확인
+
+# 15분마다 운영 서버가 대답하는지 본다. 세 번 다 대답이 없으면 이슈를 열고(알림 메일이 간다),
+# 다시 대답하면 그 이슈를 닫는다. 비밀 값은 필요 없다.
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+concurrency:
+  group: uptime
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: 운영 서버 응답
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      URL: https://anam3.onrender.com/api/health
+      TITLE: '🚨 운영 서버가 대답하지 않아요'
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: 응답 확인 (3번까지)
+        id: ping
+        run: |
+          for i in 1 2 3; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 "$URL" || true)
+            echo "시도 $i: $code"
+            if [ "$code" = "200" ]; then echo "up=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+            sleep 20
+          done
+          echo "up=false" >> "$GITHUB_OUTPUT"
+
+      - name: 대답이 없으면 이슈 열기
+        if: steps.ping.outputs.up == 'false'
+        run: |
+          open=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number --jq '.[0].number')
+          if [ -z "$open" ]; then
+            gh issue create --title "$TITLE" --body "$(date -u '+%Y-%m-%d %H:%M UTC') 부터 $URL 이 대답하지 않아요. Render 대시보드(로그 · 배포)를 확인해 주세요. 다시 대답하면 이 이슈는 저절로 닫혀요."
+          fi
+          exit 1
+
+      - name: 다시 대답하면 이슈 닫기
+        if: steps.ping.outputs.up == 'true'
+        run: |
+          for n in $(gh issue list --state open --search "\"$TITLE\" in:title" --json number --jq '.[].number'); do
+            gh issue close "$n" --comment "$(date -u '+%Y-%m-%d %H:%M UTC') 다시 대답해요 ✅"
+          done

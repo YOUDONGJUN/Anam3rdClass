@@ -43,9 +43,11 @@ import com.anam3.settlement.SettlementDtos.SettlementInfo;
 public class MeetupMapper {
 
     private final RankingService ranking;
+    private final MeetupSeriesService series;
 
-    public MeetupMapper(RankingService ranking) {
+    public MeetupMapper(RankingService ranking, MeetupSeriesService series) {
         this.ranking = ranking;
+        this.series = series;
     }
 
     /** 빈자리 대기: 나는 대기 중인지, 몇 명이 기다리는지 */
@@ -74,7 +76,7 @@ public class MeetupMapper {
                 m.statusAt(now), joinableBy(m, viewer, now), joined, m.isHostedBy(viewer.id()),
                 person(m.getHost(), viewer, revealed, true, null), m.getOnlyCohort(), m.audience(),
                 SchoolTag.from(m.getSchool()), m.isLateJoin(), m.getFee(), m.isFeePrepaid(), m.getLocation(),
-                m.getRegion());
+                m.getRegion(), m.getSeriesId() != null);
     }
 
     /**
@@ -135,7 +137,8 @@ public class MeetupMapper {
                 settlement.view(),
                 leftPeople,
                 m.getLocation(),
-                m.getRegion());
+                m.getRegion(),
+                series.info(m, viewer));
     }
 
     /** 다른 화면(정산)에서 사람을 보여줄 때. 공개 규칙은 3교시와 같다 */

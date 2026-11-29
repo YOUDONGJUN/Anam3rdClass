@@ -862,7 +862,8 @@ function defaults(audience: MeetupAudience): FormValues {
   const first = timePresets(now)[0]?.date ?? ceilTo10Minutes(new Date(now.getTime() + 2 * 60 * 60_000))
   return {
     title: '',
-    categories: ['BEER'],
+    // 마실 것은 직접 고른다 (미리 골라 두지 않는다)
+    categories: [],
     purposes: [],
     meetAt: toKstInputValue(first),
     deadline: first.getTime() - 10 * 60_000 > now.getTime() ? '10' : '0',

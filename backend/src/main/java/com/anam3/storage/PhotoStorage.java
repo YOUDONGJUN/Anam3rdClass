@@ -18,4 +18,10 @@ public interface PhotoStorage {
     Optional<Long> size(String key);
 
     void delete(String key);
+
+    /** 서버가 직접 올린다 (DB 백업). 사진은 폰이 서명된 주소로 바로 올린다 */
+    void put(String key, java.nio.file.Path file, String contentType);
+
+    /** 서버를 다시 시작하거나 다시 배포해도 남는 저장소인지 (R2: 예 · 폴더: 내 PC 용이라 아니오) */
+    boolean durable();
 }

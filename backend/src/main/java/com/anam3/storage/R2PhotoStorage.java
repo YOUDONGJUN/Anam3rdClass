@@ -90,6 +90,32 @@ public class R2PhotoStorage implements PhotoStorage {
         }
     }
 
+    @Override
+    public void put(String key, java.nio.file.Path file, String contentType) {
+        try {
+            HttpRequest request = HttpRequest.newBuilder(URI.create(sign("PUT", key, Map.of("content-type", contentType),
+                    clock.instant(), 15 * 60)))
+                    .header("Content-Type", contentType)
+                    .PUT(HttpRequest.BodyPublishers.ofFile(file))
+                    .timeout(Duration.ofMinutes(5))
+                    .build();
+            HttpResponse<String> res = http.send(request, HttpResponse.BodyHandlers.ofString());
+            if (res.statusCode() / 100 != 2) {
+                throw new IllegalStateException("R2 PUT " + res.statusCode() + " " + res.body());
+            }
+        } catch (IOException e) {
+            throw new IllegalStateException("R2 에 올리지 못했어요", e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
+    }
+
+    @Override
+    public boolean durable() {
+        return true;
+    }
+
     private String sign(String method, String key, Map<String, String> headers, Instant at, long seconds) {
         return signer.presign(method, "https", host, "/" + bucket + "/" + key, headers, at, seconds);
     }

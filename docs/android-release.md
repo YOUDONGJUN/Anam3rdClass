@@ -31,6 +31,7 @@
 ```
 
 `frontend/android/keystore.properties.example` 을 `keystore.properties` 로 복사해서 경로와 비밀번호를 채워요 (저장소에 안 올라감).
+→ 2026-11-30 만들었어요: `~/anam3-keys/anam3-upload.jks`, 비밀번호는 같은 폴더의 `keystore.properties` (둘 다 따로 백업).
 Play 앱 서명을 쓰니까 업로드 키를 잃어버려도 Play Console 에서 새 업로드 키로 바꿀 수 있지만 며칠 걸려요.
 
 ## 3. 빌드

@@ -57,6 +57,9 @@ cd backend && ./mvnw test
 cd frontend && npm run lint && npm test && npm run build
 ```
 
+화면 흐름(E2E, Playwright): 로컬 서버를 띄운 뒤 `cd frontend && npx playwright install chromium && npm run e2e`.
+빌드한 화면을 서버에 넣어 돌리는 방법은 [`frontend/playwright.config.ts`](frontend/playwright.config.ts) 맨 위에 있어요. CI 는 PR 마다 자동으로 돌려요.
+
 ## 프로젝트 구조
 
 ```

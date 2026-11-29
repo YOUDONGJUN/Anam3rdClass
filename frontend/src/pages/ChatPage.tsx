@@ -221,6 +221,17 @@ export function ChatPage() {
   const [typing, setTyping] = useState(false)
   const [folded, setFolded] = useState<number | null>(() => readFolded(id))
 
+  /** 원우를 고른 뒤 커서를 둘 자리 (글이 바뀐 바로 그 그리기에서 옮긴다 — 늦게 옮기면 그사이 친 글자 앞으로 커서가 돌아간다) */
+  const caretAfterPick = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    const caret = caretAfterPick.current
+    const el = inputRef.current
+    if (caret === null || !el) return
+    caretAfterPick.current = null
+    el.focus()
+    el.setSelectionRange(caret, caret)
+  }, [text])
+
   const atBottom = useCallback(() => {
     const el = listRef.current
     return !el || el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM
@@ -481,14 +492,10 @@ export function ChatPage() {
     setText(next)
     setPickedMentions((list) => (list.some((p) => p.ref === ref) ? list : [...list, { name, ref }]))
     setMentionAt(null)
-    const caret = before.length + insert.length
-    requestAnimationFrame(() => {
-      const el = inputRef.current
-      if (!el) return
-      el.focus()
-      el.setSelectionRange(caret, caret)
-    })
+    // 바뀐 글이 그려지자마자 (다음 글자를 치기 전에) 커서를 이름 뒤로
+    caretAfterPick.current = before.length + insert.length
   }
+
 
   function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key === 'Escape' && mentionAt) {

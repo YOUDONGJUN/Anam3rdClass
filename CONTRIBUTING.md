@@ -24,6 +24,7 @@
    cd backend && ./mvnw test
    cd frontend && npm run lint && npm test && npm run build
    ```
+   화면을 바꿨다면 화면 흐름 테스트도 (서버를 띄운 뒤): `cd frontend && npm run e2e` — 폰 폭 320~414px 에서 화면이 옆으로 넘치지 않는지도 본다
 6. **커밋 & 푸시 → Pull Request**
    - PR 템플릿을 채워 주세요. 화면을 바꿨다면 스크린샷(모바일+데스크톱)을 꼭 넣어 주세요.
    - 기능을 바꾸는 PR 이면 [docs/planning](docs/planning/README.md)에 기획 파일(정한 것 · 버린 대안과 이유)을 남기고 PR 에 링크해 주세요.

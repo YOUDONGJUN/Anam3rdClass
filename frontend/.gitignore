@@ -4,3 +4,8 @@ dist
 .env
 .env.*
 !.env.example
+
+# 화면 흐름 테스트(E2E) 결과
+test-results
+playwright-report
+blob-report

@@ -38,6 +38,7 @@ public class PushService {
     private final PushDeviceRepository devices;
     private final MemberRepository members;
     private final PushSender sender;
+    private final IosPushSender iosSender;
     private final WebPushSender webSender;
     private final PushDispatcher dispatcher;
     private final NotificationService notifications;
@@ -45,11 +46,12 @@ public class PushService {
     private final Clock clock;
 
     public PushService(PushDeviceRepository devices, MemberRepository members, PushSender sender,
-            WebPushSender webSender, PushDispatcher dispatcher, NotificationService notifications,
+            IosPushSender iosSender, WebPushSender webSender, PushDispatcher dispatcher, NotificationService notifications,
             PlatformTransactionManager transactionManager, Clock clock) {
         this.devices = devices;
         this.members = members;
         this.sender = sender;
+        this.iosSender = iosSender;
         this.webSender = webSender;
         this.dispatcher = dispatcher;
         this.notifications = notifications;
@@ -192,9 +194,14 @@ public class PushService {
     private void sendAll(List<PushTarget> targets, PushMessage message) {
         List<String> invalid = new ArrayList<>();
         for (PushTarget target : targets) {
-            PushSender.Result result = target.isWeb()
-                    ? webSender.send(target.webSubscription(), message)
-                    : sender.send(target.token(), message);
+            PushSender.Result result;
+            if (target.isWeb()) {
+                result = webSender.send(target.webSubscription(), message);
+            } else if (target.isIos()) {
+                result = iosSender.send(target.token(), message); // APNs 기기 토큰
+            } else {
+                result = sender.send(target.token(), message); // Firebase 토큰
+            }
             if (result == PushSender.Result.INVALID_TOKEN) {
                 invalid.add(target.token());
             }

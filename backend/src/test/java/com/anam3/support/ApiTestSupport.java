@@ -59,6 +59,12 @@ public abstract class ApiTestSupport {
     protected CapturingWebPushSender webPushes;
 
     @Autowired
+    protected CapturingIosPushSender iosPushes;
+
+    @Autowired
+    protected FakeAppleClient apple;
+
+    @Autowired
     protected JdbcTemplate jdbc;
 
     /** 마이그레이션이 넣은 학교·도메인·학과 (처음 한 번 기억해 두고, 테스트가 더한 것만 지운다) */
@@ -87,6 +93,8 @@ public abstract class ApiTestSupport {
         mailer.clear();
         pushes.clear();
         webPushes.clear();
+        iosPushes.clear();
+        apple.clear();
         if (seededSchools == null) {
             seededSchools = ids("select id from schools");
             seededDomains = ids("select id from school_email_domains");
@@ -95,7 +103,7 @@ public abstract class ApiTestSupport {
         jdbc.update("delete from push_devices");
         jdbc.update("delete from notifications");
         jdbc.update("update members set push_off = null, ranking_hidden = false, profile_changed_at = null, "
-                + "toss_id = null, kakaopay_url = null");
+                + "toss_id = null, kakaopay_url = null, apple_sub = null, apple_refresh_token = null");
         jdbc.update("delete from member_sanctions");
         jdbc.update("delete from reports");
         jdbc.update("delete from member_blocks");

@@ -21,6 +21,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.anam3.auth.AuthDtos.AppleLoginRequest;
 import com.anam3.auth.AuthDtos.AuthConfig;
 import com.anam3.auth.AuthDtos.AuthStep;
 import com.anam3.auth.AuthDtos.EmailCodeRequest;
@@ -35,6 +36,7 @@ import com.anam3.auth.AuthDtos.PasswordSetRequest;
 import com.anam3.auth.AuthDtos.SignupOptions;
 import com.anam3.auth.AuthDtos.SignupRequest;
 import com.anam3.auth.JwtService.SignupClaims;
+import com.anam3.auth.apple.AppleClient;
 import com.anam3.auth.email.EmailVerification;
 import com.anam3.auth.email.EmailVerificationRepository;
 import com.anam3.auth.email.VerificationCodes;
@@ -58,7 +60,8 @@ import com.anam3.school.SchoolService;
 /**
  * 로그인·가입. 학교 이메일 하나에 계정 하나 — 카카오로 오든 이메일로 오든 같은 학교 이메일이면 같은 계정이다.
  * <pre>
- * 카카오 로그인 ─┬─ 이미 가입한 카카오 계정 → 로그인 끝
+ * 카카오 로그인(아이폰 앱은 Apple 로그인도 같다)
+ *               ─┬─ 이미 가입한 카카오 계정 → 로그인 끝
  *               └─ 처음 → 학교 이메일로 인증코드 → 코드 확인 ─┬─ 이미 있는 학교 이메일(예전 회원, 카카오 계정 변경, 이메일 가입자) → 그 계정에 카카오 연결하고 로그인
  *                                                           └─ 처음 → 이름·기수·학과 입력 → 가입하고 로그인
  *
@@ -118,6 +121,7 @@ public class AuthService {
 
     private final MemberRepository members;
     private final KakaoClient kakao;
+    private final AppleClient apple;
     private final JwtService jwtService;
     private final EmailVerificationRepository verifications;
     private final VerificationCodes codes;
@@ -142,12 +146,13 @@ public class AuthService {
     private final RateLimiter passwordChangeFailures;
     private final SecureRandom random = new SecureRandom();
 
-    public AuthService(MemberRepository members, KakaoClient kakao, JwtService jwtService,
+    public AuthService(MemberRepository members, KakaoClient kakao, AppleClient apple, JwtService jwtService,
             EmailVerificationRepository verifications, VerificationCodes codes, VerificationMailer mailer,
             SchoolService schoolService, OwnerPolicy ownerPolicy, AppProperties props, Environment env, Clock clock,
             PlatformTransactionManager transactionManager, RateLimits limits) {
         this.members = members;
         this.kakao = kakao;
+        this.apple = apple;
         this.jwtService = jwtService;
         this.verifications = verifications;
         this.codes = codes;
@@ -189,6 +194,22 @@ public class AuthService {
         return tx.execute(status -> members.findByKakaoId(kakaoId)
                 .map(this::done)
                 .orElseGet(() -> AuthStep.emailRequired(jwtService.issueSignup(kakaoId, null))));
+    }
+
+    /**
+     * 앱(아이폰): Apple 로 로그인. 이미 Apple 을 연결한 회원이면 로그인 끝, 처음이면 학교 이메일 인증으로 간다.
+     * 탈퇴할 때 연결을 풀 refresh token 을 받아 둔다 (Apple 개발자 키가 있을 때만)
+     */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public AuthStep appleLogin(AppleLoginRequest req) {
+        String appleSub = apple.verify(req.identityToken(), req.nonce()); // DB 연결 없이 Apple 서버를 기다린다
+        String refreshToken = apple.refreshToken(req.authorizationCode());
+        return tx.execute(status -> members.findByAppleSub(appleSub)
+                .map(member -> {
+                    member.linkApple(appleSub, refreshToken);
+                    return done(member);
+                })
+                .orElseGet(() -> AuthStep.emailRequired(jwtService.issueSignup(SignupClaims.apple(appleSub, refreshToken)))));
     }
 
     // ---------------- 1-1. 이메일로 시작 · 이메일 로그인 ----------------
@@ -365,6 +386,22 @@ public class AuthService {
 
         // 이미 있는 학교 이메일 → 새 계정을 만들지 않는다 (학교 이메일 하나에 계정 하나)
         Optional<Member> existing = members.findByEmail(email);
+        if (existing.isPresent() && claims.apple()) {
+            // Apple 로 시작: 이미 카카오·이메일로 가입한 원우 → 그 계정에 Apple 을 연결하고 로그인
+            Member member = existing.get();
+            if (!member.isActive()) {
+                throw new ApiException(HttpStatus.FORBIDDEN, "BANNED", "이용이 제한된 계정이에요. 관리자에게 문의해 주세요");
+            }
+            members.findByAppleSub(claims.appleSub())
+                    .filter(other -> !other.getId().equals(member.getId()))
+                    .ifPresent(other -> {
+                        throw ApiException.conflict("APPLE_IN_USE", "이 Apple 계정은 이미 다른 원우로 가입돼 있어요");
+                    });
+            verification.markVerified(now);
+            member.linkApple(claims.appleSub(), claims.appleRefreshToken());
+            ownerPolicy.apply(member);
+            return done(member);
+        }
         if (existing.isPresent() && !claims.kakao()) {
             // 이메일로 시작: 비밀번호 찾기 · 카카오 가입자의 비밀번호 만들기 → 새 비밀번호를 정하면 그 계정으로 로그인
             Member member = existing.get();
@@ -409,7 +446,10 @@ public class AuthService {
         if (kakaoId != null && members.findByKakaoId(kakaoId).isPresent()) {
             throw ApiException.conflict("ALREADY_SIGNED_UP", "이미 가입한 카카오 계정이에요. 다시 로그인해 주세요");
         }
-        if (kakaoId == null && req.password() == null) {
+        if (claims.apple() && members.findByAppleSub(claims.appleSub()).isPresent()) {
+            throw ApiException.conflict("ALREADY_SIGNED_UP", "이미 가입한 Apple 계정이에요. 다시 로그인해 주세요");
+        }
+        if (kakaoId == null && !claims.apple() && req.password() == null) {
             throw ApiException.badRequest("PASSWORD_REQUIRED", AuthDtos.PASSWORD_MESSAGE);
         }
         if (members.existsByEmail(email)) {
@@ -422,8 +462,11 @@ public class AuthService {
         Instant now = clock.instant();
         Member member = members.save(new Member(kakaoId, email, school, req.name().strip(), req.cohort(),
                 department, MemberRole.USER, now));
-        if (kakaoId == null) {
+        if (kakaoId == null && req.password() != null) {
             member.setEmailPassword(encodePassword(req.password()));
+        }
+        if (claims.apple()) {
+            member.linkApple(claims.appleSub(), claims.appleRefreshToken());
         }
         member.agreeTerms(now);
         ownerPolicy.apply(member);

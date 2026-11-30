@@ -11,6 +11,8 @@ public interface MemberRepository extends JpaRepository<Member, Long> {
 
     Optional<Member> findByKakaoId(Long kakaoId);
 
+    Optional<Member> findByAppleSub(String appleSub);
+
     Optional<Member> findByEmail(String email);
 
     boolean existsByEmail(String email);

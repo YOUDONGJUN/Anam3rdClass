@@ -46,6 +46,9 @@ public class JwtService {
     /** 로그인 토큰 버전 (Member.tokenVersion). 비밀번호를 바꾸면 예전 토큰이 끊긴다 */
     private static final String VERSION_CLAIM = "tv";
     private static final String VIA_EMAIL = "email";
+    /** Apple 로 시작한 가입 토큰: Apple 사용자 번호와 (있으면) 연결을 풀 때 쓸 refresh token */
+    private static final String APPLE_CLAIM = "apple";
+    private static final String APPLE_REFRESH_CLAIM = "apple_rt";
 
     private final NimbusJwtEncoder encoder;
     private final NimbusJwtDecoder decoder;
@@ -133,6 +136,12 @@ public class JwtService {
         if (signup.verifiedEmail() != null) {
             claims.claim(EMAIL_CLAIM, signup.verifiedEmail());
         }
+        if (signup.appleSub() != null) {
+            claims.claim(APPLE_CLAIM, signup.appleSub());
+            if (signup.appleRefreshToken() != null) {
+                claims.claim(APPLE_REFRESH_CLAIM, signup.appleRefreshToken());
+            }
+        }
         return encode(claims.build());
     }
 
@@ -140,7 +149,8 @@ public class JwtService {
         try {
             Jwt jwt = signupDecoder.decode(token);
             boolean kakao = !VIA_EMAIL.equals(jwt.getClaimAsString(VIA_CLAIM));
-            return Optional.of(new SignupClaims(Long.parseLong(jwt.getSubject()), kakao, jwt.getClaimAsString(EMAIL_CLAIM)));
+            return Optional.of(new SignupClaims(Long.parseLong(jwt.getSubject()), kakao, jwt.getClaimAsString(EMAIL_CLAIM),
+                    jwt.getClaimAsString(APPLE_CLAIM), jwt.getClaimAsString(APPLE_REFRESH_CLAIM)));
         } catch (JwtException | NumberFormatException e) {
             return Optional.empty();
         }
@@ -153,10 +163,28 @@ public class JwtService {
 
     /**
      * 가입 토큰 내용.
-     * requesterId: 인증코드 요청 횟수를 세는 사람 번호 — 카카오면 카카오 회원번호, 이메일로 시작했으면 임의의 음수.
-     * verifiedEmail 은 학교 이메일 인증을 마쳤을 때만 있다
+     * requesterId: 인증코드 요청 횟수를 세는 사람 번호 — 카카오면 카카오 회원번호, 이메일로 시작했으면 임의의 음수,
+     * Apple 로 시작했으면 Apple 사용자 번호에서 만든 음수 (인증코드 한도는 이메일로 시작한 것과 같이 센다).
+     * verifiedEmail 은 학교 이메일 인증을 마쳤을 때만 있다. appleSub 는 Apple 로 시작했을 때만 있다
      */
-    public record SignupClaims(long requesterId, boolean kakao, String verifiedEmail) {
+    public record SignupClaims(long requesterId, boolean kakao, String verifiedEmail, String appleSub,
+            String appleRefreshToken) {
+
+        public SignupClaims(long requesterId, boolean kakao, String verifiedEmail) {
+            this(requesterId, kakao, verifiedEmail, null, null);
+        }
+
+        /** Apple 로 시작한 가입 */
+        public static SignupClaims apple(String appleSub, String refreshToken) {
+            long requesterId = -1 - (java.util.UUID.nameUUIDFromBytes(
+                    ("apple:" + appleSub).getBytes(java.nio.charset.StandardCharsets.UTF_8)).getMostSignificantBits()
+                    & (Long.MAX_VALUE >> 1));
+            return new SignupClaims(requesterId, false, null, appleSub, refreshToken);
+        }
+
+        public boolean apple() {
+            return appleSub != null;
+        }
 
         /** 카카오로 시작했으면 카카오 회원번호, 이메일로 시작했으면 null */
         public Long kakaoId() {
@@ -164,7 +192,7 @@ public class JwtService {
         }
 
         public SignupClaims withVerifiedEmail(String email) {
-            return new SignupClaims(requesterId, kakao, email);
+            return new SignupClaims(requesterId, kakao, email, appleSub, appleRefreshToken);
         }
     }
 }

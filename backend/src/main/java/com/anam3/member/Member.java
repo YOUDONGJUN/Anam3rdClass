@@ -51,6 +51,14 @@ public class Member {
     @Column(name = "kakao_id", unique = true)
     private Long kakaoId;
 
+    /** Apple 로그인 사용자 번호 (아이폰 앱). Apple 로 로그인한 적 없으면 null */
+    @Column(name = "apple_sub", unique = true)
+    private String appleSub;
+
+    /** 탈퇴할 때 Apple 연결을 풀 토큰 (서버에 Apple 개발자 키가 있을 때만) */
+    @Column(name = "apple_refresh_token", length = 512)
+    private String appleRefreshToken;
+
     /** 인증된 학교 이메일 (소문자). 카카오 계정이 바뀌었을 때 계정을 되찾는 열쇠이기도 하다 */
     @Column(length = 120, unique = true)
     private String email;
@@ -294,6 +302,8 @@ public class Member {
     public void withdraw(Instant now) {
         this.name = WITHDRAWN_NAME;
         this.kakaoId = null;
+        this.appleSub = null;
+        this.appleRefreshToken = null;
         this.email = null;
         this.emailPasswordHash = null;
         this.department = null;
@@ -348,6 +358,22 @@ public class Member {
     /** 학교 이메일 인증을 마친 카카오 계정을 이 회원에 연결한다 (예전 회원 이전, 카카오 계정 변경) */
     public void linkKakao(Long kakaoId) {
         this.kakaoId = kakaoId;
+    }
+
+    /** 학교 이메일 인증을 마친 Apple 계정을 이 회원에 연결한다. refreshToken 은 있을 때만 바꾼다 */
+    public void linkApple(String appleSub, String refreshToken) {
+        this.appleSub = appleSub;
+        if (refreshToken != null) {
+            this.appleRefreshToken = refreshToken;
+        }
+    }
+
+    public String getAppleSub() {
+        return appleSub;
+    }
+
+    public String getAppleRefreshToken() {
+        return appleRefreshToken;
     }
 
     /** 예전 회원에게 대학원장이 학교 이메일을 미리 넣어 둔다. 그 이메일로 인증하면 이 계정으로 이어진다 */

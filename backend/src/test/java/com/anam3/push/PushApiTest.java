@@ -364,6 +364,30 @@ class PushApiTest extends ApiTestSupport {
     }
 
     @Test
+    void 아이폰은_APNs로_안드로이드는_Firebase로_보내고_지운_아이폰은_지운다() throws Exception {
+        String host = signup("godae", "김고대", 61);
+        String anam = signup("anam", "이안암", 61);
+        registerDevice(host, "host-android");
+        post("/api/me/push/devices", host, """
+                {"token":"host-iphone","platform":"ios"}
+                """).andExpect(status().isNoContent());
+        post("/api/me/push/devices", host, """
+                {"token":"old-iphone","platform":"ios"}
+                """).andExpect(status().isNoContent());
+        iosPushes.markDead("old-iphone");
+        long id = createMeetup(host, 3, null, Duration.ofDays(2), Duration.ofDays(1), null);
+
+        post("/api/meetups/" + id + "/join", anam, null).andExpect(status().isOk());
+        assertThat(iosPushes.to("host-iphone")).extracting(PushMessage::type).containsExactly(PushType.JOIN);
+        assertThat(iosPushes.to("host-iphone").getFirst().path()).isEqualTo("/meetups/" + id);
+        assertThat(pushes.to("host-iphone")).isEmpty(); // Firebase 로는 안 간다
+        assertThat(pushes.to("host-android")).extracting(PushMessage::type).containsExactly(PushType.JOIN);
+        assertThat(iosPushes.to("host-android")).isEmpty();
+        assertThat(deviceCount("old-iphone")).isZero();
+        assertThat(deviceCount("host-iphone")).isOne();
+    }
+
+    @Test
     void 앱을_지운_기기와_탈퇴한_원우의_기기는_지운다() throws Exception {
         String host = signup("godae", "김고대", 61);
         String anam = signup("anam", "이안암", 61);

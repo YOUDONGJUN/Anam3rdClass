@@ -74,8 +74,8 @@ export interface SignupProgress {
   /** 이메일 인증을 마친 학교 — 이 학교의 기수·학과를 고른다 */
   schoolId: number | null
   schoolName: string | null
-  /** 어떻게 시작했나 (없으면 카카오 — 예전에 저장한 진행) */
-  via?: 'kakao' | 'email'
+  /** 어떻게 시작했나 (없으면 카카오 — 예전에 저장한 진행). apple: 아이폰 앱 Apple 로그인 */
+  via?: 'kakao' | 'email' | 'apple'
   /** 비밀번호 찾기·만들기로 시작했나 (화면 문구만 다르다) */
   purpose?: 'signup' | 'password'
   /** 이미 가입한 학교 이메일 → 새 비밀번호 */

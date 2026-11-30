@@ -11,7 +11,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  */
 @ConfigurationProperties("app")
 public record AppProperties(Jwt jwt, Owner owner, Kakao kakao, Mail mail, Cors cors, Support support, Push push,
-        Review review, Android android) {
+        Review review, Android android, Apple apple) {
 
     public record Jwt(String secret, Duration ttl) {
     }
@@ -52,6 +52,14 @@ public record AppProperties(Jwt jwt, Owner owner, Kakao kakao, Mail mail, Cors c
 
     /** 안드로이드 앱 링크(공유 링크를 앱으로 열기) 확인용: 앱 패키지와 서명 인증서 SHA-256 지문 */
     public record Android(String packageName, List<String> certSha256) {
+    }
+
+    /**
+     * Apple 개발자 키 (.p8) 하나로 아이폰 푸시(APNs)와 Apple 로그인 연결 해제를 한다.
+     * Certificates, Identifiers & Profiles > Keys 에서 "Apple Push Notifications service" 와 "Sign in with Apple" 을 켠 키.
+     * bundleId: 아이폰 앱 번들 ID (Apple 로그인 토큰의 aud). apnsSandbox: 개발용 APNs 서버로 보낼지 (스토어 · TestFlight 는 false)
+     */
+    public record Apple(String teamId, String keyId, String privateKey, String bundleId, Boolean apnsSandbox) {
     }
 
     /** 문의 이메일 (없으면 null) */
@@ -96,6 +104,27 @@ public record AppProperties(Jwt jwt, Owner owner, Kakao kakao, Mail mail, Cors c
 
     public String reviewPassword() {
         return review == null || review.password() == null || review.password().isBlank() ? null : review.password();
+    }
+
+    public String appleBundleId() {
+        return apple == null || apple.bundleId() == null || apple.bundleId().isBlank()
+                ? "kr.anam3.app" : apple.bundleId().strip();
+    }
+
+    /** Apple 개발자 키 (팀 ID · 키 ID · .p8 내용이 다 있을 때만, 아니면 null) */
+    public Apple appleKey() {
+        if (apple == null || isBlank(apple.teamId()) || isBlank(apple.keyId()) || isBlank(apple.privateKey())) {
+            return null;
+        }
+        return apple;
+    }
+
+    public boolean apnsSandbox() {
+        return apple != null && Boolean.TRUE.equals(apple.apnsSandbox());
+    }
+
+    private static boolean isBlank(String s) {
+        return s == null || s.isBlank();
     }
 
     public String androidPackage() {

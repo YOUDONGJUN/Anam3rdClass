@@ -15,7 +15,7 @@ import jakarta.persistence.Table;
 import com.anam3.member.Member;
 
 /**
- * 알림 받는 기기 하나. 앱(android · ios)은 Firebase 푸시 토큰, 웹(web)은 브라우저 푸시 주소(endpoint)와 키.
+ * 알림 받는 기기 하나. 안드로이드 앱은 Firebase 토큰, 아이폰 앱은 APNs 기기 토큰, 웹(web)은 브라우저 푸시 주소(endpoint)와 키.
  * 같은 기기에서 다른 사람이 로그인하면 그 사람 것으로 바뀐다
  */
 @Entity
@@ -30,7 +30,7 @@ public class PushDevice {
     @JoinColumn(name = "member_id", nullable = false)
     private Member member;
 
-    /** 앱: Firebase 토큰, 웹: 푸시 주소 */
+    /** 안드로이드: Firebase 토큰, 아이폰: APNs 기기 토큰, 웹: 푸시 주소 */
     @Column(nullable = false, length = 1024, unique = true)
     private String token;
 
@@ -73,6 +73,7 @@ public class PushDevice {
     }
 
     public static final String WEB = "web";
+    public static final String IOS = "ios";
 
     /** 다시 알려 옴: 로그인한 사람이 바뀌었으면 그 사람 것으로 */
     public void seen(Member member, String platform, Instant now) {

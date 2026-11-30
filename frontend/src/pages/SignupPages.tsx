@@ -91,10 +91,10 @@ function StepDot({ n, label, active, done }: { n: number; label: string; active:
   )
 }
 
-function RestartLink({ via }: { via?: 'kakao' | 'email' }) {
-  return via === 'email' ? (
+function RestartLink({ via }: { via?: 'kakao' | 'email' | 'apple' }) {
+  return via === 'email' || via === 'apple' ? (
     <Link to="/welcome" replace onClick={clearSignupProgress} className={buttonClass('secondary', 'md', 'w-full')}>
-      처음부터 다시 하기
+      {via === 'apple' ? 'Apple 로그인부터 다시 하기' : '처음부터 다시 하기'}
     </Link>
   ) : (
     <Link to="/welcome" replace onClick={clearSignupProgress} className={buttonClass('secondary', 'md', 'w-full')}>
@@ -784,6 +784,8 @@ function ProfileStep({ progress }: { progress: SignupProgress }) {
   const finish = useFinishLogin()
   const options = useSignupOptions()
   const byEmail = progress.via === 'email'
+  /** 예전 계정 잇기는 카카오로 시작했을 때만 (이메일 · Apple 로 시작하면 안내만) */
+  const byKakao = progress.via !== 'email' && progress.via !== 'apple'
   const [name, setName] = useState('')
   const [cohort, setCohort] = useState('')
   const [departmentId, setDepartmentId] = useState<number | null>(null)
@@ -842,11 +844,11 @@ function ProfileStep({ progress }: { progress: SignupProgress }) {
           {progress.purpose === 'password' && ' 이 메일로 가입한 계정이 없어서, 여기서 새로 가입해요.'}
         </p>
       </div>
-      {!byEmail && progress.schoolId !== null && options.data?.legacySchoolIds.includes(progress.schoolId) && (
+      {byKakao && progress.schoolId !== null && options.data?.legacySchoolIds.includes(progress.schoolId) && (
         <LegacyClaim progress={progress} onExpired={setExpired} />
       )}
       {/* 예전 계정 잇기는 카카오로만 된다 — 여기서 새로 가입하면 예전 계정과 따로 생긴다 */}
-      {byEmail && progress.schoolId !== null && options.data?.legacySchoolIds.includes(progress.schoolId) && (
+      {!byKakao && progress.schoolId !== null && options.data?.legacySchoolIds.includes(progress.schoolId) && (
         <p className="flex gap-2 rounded-xl bg-surface-2 px-4 py-3 text-sm leading-relaxed text-ink-2">
           <History className="mt-0.5 size-4 shrink-0 text-ink-3" aria-hidden />
           <span>

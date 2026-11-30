@@ -10,9 +10,12 @@ import java.util.Locale;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import com.anam3.auth.JwtService;
 import com.anam3.auth.LoginMember;
+import com.anam3.auth.apple.AppleClient;
 import com.anam3.chat.ChatService;
 import com.anam3.common.ApiException;
 import com.anam3.memory.MemoryService;
@@ -44,6 +47,7 @@ public class AccountService {
     private final MemoryService memories;
     private final ChatService chat;
     private final JwtService jwt;
+    private final AppleClient apple;
     private final Clock clock;
 
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("M월 d일", Locale.KOREAN)
@@ -51,8 +55,10 @@ public class AccountService {
 
     public AccountService(MemberRepository members, MeetupRepository meetups, ParticipationRepository participations,
             MemberBlockRepository blocks, PushService push, PushNotifier notifier, MeetupWaitRepository waits,
-            SchoolService schoolService, MemoryService memories, ChatService chat, JwtService jwt, Clock clock) {
+            SchoolService schoolService, MemoryService memories, ChatService chat, JwtService jwt, AppleClient apple,
+            Clock clock) {
         this.chat = chat;
+        this.apple = apple;
         this.jwt = jwt;
         this.members = members;
         this.memories = memories;
@@ -169,6 +175,7 @@ public class AccountService {
      *   <li>아직 모집 중인 3교시에서는 빠진다 (인원도 줄어든다). 이미 성사·지난 3교시에는 "탈퇴한 원우"로 남는다</li>
      *   <li>차단 기록을 지우고, 이름·이메일·카카오 연결·학과·송금 링크를 지운다. 같은 카카오·학교 이메일로 다시 가입할 수 있다</li>
      *   <li>정산 기록에는 "탈퇴한 원우"로 남는다</li>
+     *   <li>Apple 로 로그인했으면 커밋 뒤 이 앱과 Apple 계정의 연결을 푼다 (App Store 심사 지침)</li>
      * </ul>
      * 대학원장(OWNER_EMAIL)은 탈퇴할 수 없다 — 먼저 서버 설정에서 대학원장을 바꿔야 한다.
      */
@@ -189,7 +196,24 @@ public class AccountService {
         blocks.deleteAllOf(member.getId());
         memories.forgetMember(member.getId()); // 올린 추억 사진도 지운다 (얼굴이 나온 사진이라)
         push.forget(member.getId()); // 이 사람 폰으로 더는 알림을 보내지 않는다
+        String appleRefreshToken = member.getAppleRefreshToken();
         member.withdraw(now);
+        if (appleRefreshToken != null) {
+            afterCommit(() -> apple.revoke(appleRefreshToken));
+        }
+    }
+
+    private static void afterCommit(Runnable task) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    task.run();
+                }
+            });
+        } else {
+            task.run();
+        }
     }
 
     /**

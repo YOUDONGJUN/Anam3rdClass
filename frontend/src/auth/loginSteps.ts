@@ -28,6 +28,15 @@ export function useFinishLogin() {
 
 /** 카카오 로그인 결과 (웹 콜백 · 앱 카카오톡 로그인 같이 쓴다): 가입한 원우면 로그인, 처음이면 가입 화면으로 */
 export function useKakaoStep() {
+  return useSocialStep('kakao')
+}
+
+/** 아이폰 앱 Apple 로그인 결과: 카카오와 같다 (처음이면 학교 이메일 인증) */
+export function useAppleStep() {
+  return useSocialStep('apple')
+}
+
+function useSocialStep(via: 'kakao' | 'apple') {
   const finish = useFinishLogin()
   const navigate = useNavigate()
   return useCallback(
@@ -40,12 +49,12 @@ export function useKakaoStep() {
           email: null,
           schoolId: null,
           schoolName: null,
-          via: 'kakao',
+          via,
           purpose: 'signup',
         })
         navigate('/signup', { replace: true })
       }
     },
-    [finish, navigate],
+    [finish, navigate, via],
   )
 }

@@ -12,6 +12,8 @@
 	</array>
 	<key>CFBundleDisplayName</key>
 	<string>안암3교시</string>
+	<key>AnamStoreBuild</key>
+	<false/>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSCameraUsageDescription</key>

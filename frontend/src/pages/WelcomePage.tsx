@@ -6,14 +6,14 @@ import { api, ApiError } from '../api/client'
 import { useAuthConfig, useDevMembers, useSignupOptions } from '../api/queries'
 import type { AuthStep, DevMember } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
-import { useKakaoStep } from '../auth/loginSteps'
+import { useAppleStep, useKakaoStep } from '../auth/loginSteps'
 import { RoleTag } from '../components/PersonName'
 import { ByCompany } from '../components/MadeBy'
 import { SERVICE } from '../lib/credit'
 import { SchoolBadge } from '../components/SchoolBadge'
 import { Button, FormError, Spinner } from '../components/ui'
 import { saveReturnPath, startKakaoLogin } from '../lib/kakao'
-import { appInfo, isApp, kakaoAppToken } from '../lib/native'
+import { appInfo, appleSignIn, isApp, kakaoAppToken } from '../lib/native'
 import { affiliation } from '../lib/person'
 import { useSlowServer } from '../lib/hooks'
 
@@ -26,6 +26,57 @@ function KakaoSymbol() {
         d="M12 3C6.48 3 2 6.5 2 10.82c0 2.78 1.86 5.22 4.66 6.6l-.95 3.48c-.08.3.26.54.52.37l4.13-2.74c.54.06 1.08.1 1.64.1 5.52 0 10-3.5 10-7.81C22 6.5 17.52 3 12 3Z"
       />
     </svg>
+  )
+}
+
+/** Apple 로고 */
+function AppleSymbol() {
+  return (
+    <svg viewBox="0 0 24 24" className="size-5" aria-hidden>
+      <path
+        fill="currentColor"
+        d="M16.37 1.43c0 1.14-.49 2.27-1.18 3.08-.74.9-1.99 1.57-2.99 1.57-.12 0-.23-.02-.3-.03-.01-.06-.04-.22-.04-.39 0-1.15.57-2.27 1.21-2.98.8-.94 2.14-1.64 3.25-1.68.03.13.05.28.05.43Zm4.56 15.71c-.03.07-.46 1.58-1.52 3.12-.94 1.34-1.94 2.71-3.43 2.71-1.52 0-1.9-.88-3.63-.88-1.7 0-2.3.91-3.67.91-1.38 0-2.33-1.26-3.43-2.8-1.29-1.82-2.32-4.63-2.32-7.28 0-4.28 2.8-6.55 5.55-6.55 1.45 0 2.68.95 3.6.95.87 0 2.22-1.01 3.9-1.01.61 0 2.89.06 4.37 2.19-.13.09-2.38 1.37-2.38 4.19 0 3.26 2.85 4.42 2.96 4.45Z"
+      />
+    </svg>
+  )
+}
+
+/** 아이폰 앱스토어 빌드만: Apple 로 로그인 (처음이면 카카오처럼 학교 이메일 인증) */
+function AppleLoginButton({ from }: { from: string }) {
+  const appleStep = useAppleStep()
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function login() {
+    setError(null)
+    setPending(true)
+    saveReturnPath(from)
+    try {
+      const credential = await appleSignIn()
+      if (!credential) {
+        setPending(false) // 취소
+        return
+      }
+      appleStep(await api<AuthStep>('/api/auth/apple', { method: 'POST', body: credential }))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Apple 로그인에 실패했어요. 다시 시도해 주세요')
+      setPending(false)
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      <button
+        type="button"
+        disabled={pending}
+        onClick={() => void login()}
+        className="inline-flex h-13 w-full items-center justify-center gap-2 rounded-xl bg-apple text-base font-semibold text-on-apple transition-[filter,transform] select-none hover:brightness-90 active:scale-[0.98] disabled:opacity-50"
+      >
+        <AppleSymbol />
+        {pending ? 'Apple 로그인 중…' : 'Apple로 계속하기'}
+      </button>
+      <FormError message={error} />
+    </div>
   )
 }
 
@@ -60,6 +111,7 @@ function KakaoLoginButton({ from }: { from: string }) {
   if (config.isPending || (isApp && info.isPending)) return <Spinner label="불러오는 중" />
   return (
     <div className="flex flex-col gap-3">
+      {info.data?.appleAvailable && <AppleLoginButton from={from} />}
       <button
         type="button"
         disabled={(!nativeKakao && !clientId) || leaving}

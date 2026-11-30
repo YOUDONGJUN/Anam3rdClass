@@ -138,11 +138,11 @@ function SchoolBoard({ rows }: { rows: RankingSchoolRow[] }) {
   )
 }
 
-/** 랭킹: 연합 · 우리 학교 · 학교 대항, 이번 달 · 전체 */
+/** 랭킹: 우리 학교(기본) · 연합 · 학교 대항, 이번 달 · 전체 */
 export function RankingPage() {
   const { member } = useAuth()
   const [params, setParams] = useSearchParams()
-  const tab: Tab = params.get('tab') === 'school' ? 'school' : params.get('tab') === 'schools' ? 'schools' : 'all'
+  const tab: Tab = params.get('tab') === 'all' ? 'all' : params.get('tab') === 'schools' ? 'schools' : 'school'
   const period: RankingPeriod = params.get('period') === 'all' ? 'all' : 'month'
   // 대학원장은 학교를 골라 그 학교 원우끼리의 랭킹을 본다 (?school=번호, 없으면 우리 학교)
   const owner = member?.role === 'OWNER'
@@ -158,7 +158,7 @@ export function RankingPage() {
     const p = next.period ?? period
     const sc = next.school === undefined ? picked : next.school
     const q: Record<string, string> = {}
-    if (t !== 'all') q.tab = t
+    if (t !== 'school') q.tab = t
     if (p !== 'month') q.period = p
     if (t === 'school' && sc) q.school = String(sc)
     setParams(q, { replace: true })
@@ -176,8 +176,8 @@ export function RankingPage() {
           value={tab}
           onChange={(t) => go({ tab: t })}
           tabs={[
-            { value: 'all', label: '연합', Icon: Globe2 },
             { value: 'school', label: owner ? '학교별' : schoolName, Icon: School },
+            { value: 'all', label: '연합', Icon: Globe2 },
             { value: 'schools', label: '학교 대항', Icon: Trophy },
           ]}
         />

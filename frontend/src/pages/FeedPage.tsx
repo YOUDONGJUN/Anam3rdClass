@@ -309,7 +309,7 @@ export function FeedPage() {
                 title={federated ? '아직 열린 연합 3교시가 없어요' : '아직 열린 3교시가 없어요'}
                 body={
                   federated
-                    ? '다른 학교 원우와 만나 보세요'
+                    ? '곧 다른 학교 특수대학원도 함께해요 🙌'
                     : '안 모이면 조용히 사라져요. 부담 없이 열어 보세요'
                 }
                 action={

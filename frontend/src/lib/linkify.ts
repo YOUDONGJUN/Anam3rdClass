@@ -23,3 +23,12 @@ export function splitLinks(text: string): TextPart[] {
   if (last < text.length) parts.push({ text: text.slice(last) })
   return parts
 }
+
+/** 보여 줄 주소: "%EC%95%88…"처럼 바뀐 한글을 읽을 수 있게 푼다 (누르는 주소는 그대로) */
+export function displayUrl(url: string): string {
+  try {
+    return decodeURI(url)
+  } catch {
+    return url
+  }
+}

@@ -249,7 +249,7 @@ function HeaderLink({ item: { to, label, Icon, badge, badgeLabel } }: { item: Na
     <NavLink
       to={to}
       className={({ isActive }) =>
-        `relative flex h-11 min-w-11 flex-col items-center justify-center gap-0.5 rounded-lg px-1.5 text-[10px] font-bold ${
+        `relative flex h-11 min-w-11 flex-col items-center justify-center gap-0.5 rounded-lg px-1.5 text-[11px] font-bold ${
           isActive ? 'text-on-board' : 'text-on-board-2 hover:text-on-board'
         }`
       }

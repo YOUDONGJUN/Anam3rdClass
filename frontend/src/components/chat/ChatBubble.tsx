@@ -4,7 +4,8 @@ import { PollCard } from './PollCard'
 import { absoluteUrl } from '../../api/client'
 import type { PendingMessage } from '../../api/chat'
 import type { ChatMessage, ChatQuote, ReactionKind } from '../../api/types'
-import { coarsePointer, REACTIONS, replyLabel } from '../../lib/chat'
+import { coarsePointer, REACTIONS, replyLabel, splitMentions } from '../../lib/chat'
+import { displayUrl, splitLinks } from '../../lib/linkify'
 import { affiliation } from '../../lib/person'
 import { stickerOf } from '../../lib/stickers'
 import { formatTime } from '../../lib/time'
@@ -118,37 +119,41 @@ function Reactions({
   )
 }
 
-/** 글 속 "@이름"을 굵게 (부른 원우) */
-function MentionText({ text, names }: { text: string; names: string[] }) {
-  if (names.length === 0) return <>{text}</>
-  const tokens = [...new Set(names)].map((n) => `@${n}`).sort((a, b) => b.length - a.length)
-  const parts: Array<string | { mention: string }> = []
-  let rest = text
-  while (rest.length > 0) {
-    let at = -1
-    let hit = ''
-    for (const t of tokens) {
-      const i = rest.indexOf(t)
-      if (i >= 0 && (at < 0 || i < at)) {
-        at = i
-        hit = t
-      }
-    }
-    if (at < 0) {
-      parts.push(rest)
-      break
-    }
-    if (at > 0) parts.push(rest.slice(0, at))
-    parts.push({ mention: hit })
-    rest = rest.slice(at + hit.length)
-  }
+/**
+ * 부른 원우 "@이름" 글자. 내 말풍선은 바탕이 학교 색이라 학교 색 글자가 묻힌다 →
+ * 말풍선 글자색 그대로 굵게 + 옅은 흰 바탕. 남의 말풍선(흰 바탕)은 학교 색으로 굵게.
+ */
+const MENTION_MINE = 'rounded bg-white/25 px-0.5 font-bold text-on-accent'
+const MENTION_THEIRS = 'font-bold text-accent-ink'
+
+/** 글 속 "@이름"을 굵게 (부른 원우), 주소는 누를 수 있는 링크로 */
+function MentionText({ text, names, mine }: { text: string; names: string[]; mine: boolean }) {
   return (
     <>
-      {parts.map((p, i) =>
+      {splitMentions(text, names).map((p, i) =>
         typeof p === 'string' ? (
-          <span key={i}>{p}</span>
+          <span key={i}>
+            {splitLinks(p).map((part, j) =>
+              part.url ? (
+                <a
+                  key={j}
+                  href={part.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  // 말풍선을 누르면 메뉴가 뜨므로, 링크를 누른 건 말풍선까지 올리지 않는다
+                  onClick={(e) => e.stopPropagation()}
+                  onPointerDown={(e) => e.stopPropagation()}
+                  className={`underline underline-offset-2 ${mine ? '' : 'text-accent-ink'}`}
+                >
+                  {displayUrl(part.text)}
+                </a>
+              ) : (
+                part.text
+              ),
+            )}
+          </span>
         ) : (
-          <b key={i} className="font-bold text-accent-ink">
+          <b key={i} data-mention className={mine ? MENTION_MINE : MENTION_THEIRS}>
             {p.mention}
           </b>
         ),
@@ -292,7 +297,7 @@ export function ChatBubble({
                 ) : m.hidden ? (
                   '차단한 원우의 메시지예요'
                 ) : m.body ? (
-                  <MentionText text={m.body} names={m.mentions ?? []} />
+                  <MentionText text={m.body} names={m.mentions ?? []} mine={m.mine} />
                 ) : (
                   '(이모티콘)'
                 )}

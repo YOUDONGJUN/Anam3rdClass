@@ -505,7 +505,7 @@ function RankingCard({ member }: { member: Member }) {
           <h2 className="text-[17px] font-extrabold text-ink">이번 달 내 기록</h2>
           <p className="mt-0.5 text-sm text-ink-3">성사된 뒤 모임 시간이 지난 3교시만 세요</p>
         </div>
-        <Link to="/ranking" className="inline-flex shrink-0 items-center gap-1 text-sm font-bold text-accent-ink">
+        <Link to="/ranking" className="hit inline-flex shrink-0 items-center gap-1 text-sm font-bold text-accent-ink">
           <Trophy className="size-4" aria-hidden />
           랭킹 보기
         </Link>
@@ -740,7 +740,7 @@ export function MyPage() {
                   비밀번호 바꾸기
                 </button>
               ) : (
-                <Link to="/password" className="ml-auto text-sm font-semibold text-accent-ink underline underline-offset-4">
+                <Link to="/password" className="hit ml-auto text-sm font-semibold text-accent-ink underline underline-offset-4">
                   비밀번호 만들기
                 </Link>
               ))}

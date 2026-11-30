@@ -133,7 +133,7 @@ function CompanyButton({ className = '' }: { className?: string }) {
         type="button"
         onClick={() => setOpen(true)}
         aria-haspopup="dialog"
-        className={`font-bold underline decoration-dotted underline-offset-[3px] hover:decoration-solid ${className}`}
+        className={`hit font-bold underline decoration-dotted underline-offset-[3px] hover:decoration-solid ${className}`}
       >
         {COMPANY}
       </button>

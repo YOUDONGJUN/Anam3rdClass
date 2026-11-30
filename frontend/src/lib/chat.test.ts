@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ChatMessage, PersonView } from '../api/types'
 import { mergeMessages } from '../api/chat'
-import { groupMessages, markDeleted, mentionQuery, mentionRefsIn, nextReaction, previewOf, quoteOf, replyLabel, unreadCount, withReaction } from './chat'
+import { groupMessages, markDeleted, mentionQuery, mentionRefsIn, nextReaction, previewOf, quoteOf, replyLabel, splitMentions, unreadCount, withReaction } from './chat'
 import { pushRecent } from './stickers'
 
 const person = (name: string, ref: number | null): PersonView => ({
@@ -180,5 +180,25 @@ describe('@멘션', () => {
     expect(mentionRefsIn('@이안암 7시요', picks)).toEqual([2])
     expect(mentionRefsIn('@이안암 @김*대', picks)).toEqual([2, 1])
     expect(mentionRefsIn('다 지웠어요', picks)).toEqual([])
+  })
+})
+
+describe('splitMentions', () => {
+  it('부른 원우 "@이름"만 따로 나눈다', () => {
+    expect(splitMentions('@김고대 5분 늦어요', ['김고대'])).toEqual([{ mention: '@김고대' }, ' 5분 늦어요'])
+    expect(splitMentions('잘 가나유 @유*준', ['유*준'])).toEqual(['잘 가나유 ', { mention: '@유*준' }])
+  })
+
+  it('긴 이름부터 맞추고, 부르지 않은 "@"는 그대로 둔다', () => {
+    expect(splitMentions('@김고대 @김고 @이안암', ['김고', '김고대'])).toEqual([
+      { mention: '@김고대' },
+      ' ',
+      { mention: '@김고' },
+      ' @이안암',
+    ])
+  })
+
+  it('부른 원우가 없으면 글 그대로', () => {
+    expect(splitMentions('메일은 a@b.com', [])).toEqual(['메일은 a@b.com'])
   })
 })

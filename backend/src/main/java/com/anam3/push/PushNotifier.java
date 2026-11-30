@@ -47,6 +47,10 @@ public class PushNotifier {
     static final Duration MEET_NOTICE = Duration.ofHours(1);
     /** 이보다 적게 남았으면 이미 이동 중이라 1시간 전 알림을 보내지 않는다 (서버가 늦게 깼을 때) */
     static final Duration MEET_NOTICE_TOO_LATE = Duration.ofMinutes(10);
+    /** 모이기 10분 전 알림 ("곧 출발") */
+    static final Duration SOON_NOTICE = Duration.ofMinutes(10);
+    /** 모임 시간 30분 안쪽에 연 3교시는 10분 전 알림을 건너뛴다 (방금 모였다) */
+    private static final Duration SOON_TOO_SHORT = Duration.ofMinutes(30);
     /** 모임 2시간 안쪽에 연 3교시는 방금 모였으니 1시간 전 알림을 보내지 않는다 */
     private static final Duration SHORT_NOTICE = Duration.ofHours(2);
     /**
@@ -392,6 +396,27 @@ public class PushNotifier {
      * 모임 2시간 안쪽에 연 3교시와, 서버가 늦게 깨서 10분 이하 남은 3교시는 보내지 않는다.
      * 보낸 3교시 수를 돌려준다
      */
+    /** 성사된 3교시 모이기 10분 전: 참여자에게 "10분 뒤 3교시예요" (1시간 전 알림과 같은 설정으로 켜고 끈다) */
+    @Transactional
+    public int remindSoon() {
+        Instant now = clock.instant();
+        int sent = 0;
+        for (Meetup m : meetups.findDueForSoonReminder(now, now.plus(SOON_NOTICE))) {
+            if (meetups.markSoonReminded(m.getId(), now) == 0) {
+                continue; // 다른 서버가 먼저 보냈다
+            }
+            if (Duration.between(m.getCreatedAt(), m.getMeetAt()).compareTo(SOON_TOO_SHORT) < 0) {
+                continue; // 방금 모였다 (보낸 것으로 적어 두고 다시 찾지 않는다)
+            }
+            long minutes = Math.max(1, (Duration.between(now, m.getMeetAt()).toSeconds() + 59) / 60);
+            push.send(participations.findMemberIds(m.getId()), new PushMessage(PushType.REMINDER, m.getTitle(),
+                    minutes + "분 뒤 3교시예요 · " + TIME.format(m.getMeetAt()) + " · " + m.getPlace(), path(m),
+                    tag(m, "soon")));
+            sent++;
+        }
+        return sent;
+    }
+
     @Transactional
     public int remindMeetups() {
         Instant now = clock.instant();

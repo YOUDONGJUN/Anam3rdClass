@@ -36,10 +36,14 @@ public class NotificationController {
         return notifications.unreadCount(me);
     }
 
-    /** 알림함을 열어 봤다: upTo(본 목록의 가장 최근 알림 시각)까지 읽음. 없으면 모두 */
+    /**
+     * 알림함을 열어 봤다: upTo(본 목록의 가장 최근 알림 시각)까지 읽음. 없으면 모두.
+     * category: 없으면 톡 빼고 · ALL 이면 톡까지 · MEETUP / CHAT / NEWS 면 그 탭만 (모두 읽음 단추)
+     */
     @PostMapping("/api/me/notifications/read-all")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void readAll(@AuthenticationPrincipal LoginMember me, @RequestParam(required = false) Instant upTo) {
-        notifications.readAll(me, upTo);
+    public void readAll(@AuthenticationPrincipal LoginMember me, @RequestParam(required = false) Instant upTo,
+            @RequestParam(required = false) String category) {
+        notifications.readAll(me, upTo, category);
     }
 }

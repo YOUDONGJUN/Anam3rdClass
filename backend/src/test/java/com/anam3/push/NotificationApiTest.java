@@ -49,6 +49,39 @@ class NotificationApiTest extends ApiTestSupport {
     }
 
     @Test
+    void 톡은_톡방마다_한_줄로_묶어_세고_종_숫자에는_넣지_않는다() throws Exception {
+        String host = signup("godae", "김고대", 61);
+        String anam = signup("anam", "이안암", 61);
+        long id = createMeetup(host, 4, 6, Duration.ofDays(2), Duration.ofDays(1), null);
+        post("/api/meetups/" + id + "/join", anam, null).andExpect(status().isOk());
+        post("/api/me/notifications/read-all", host, null).andExpect(status().isNoContent()); // 참여 알림은 읽음
+
+        String chat = "/api/meetups/" + id + "/chat";
+        post(chat, anam, "{\"body\":\"7시에 봬요\"}").andExpect(status().isOk());
+        post(chat, anam, "{\"body\":\"10분 늦어요\"}").andExpect(status().isOk());
+
+        get(UNREAD, host).andExpect(jsonPath("$.count").value(0)); // 종 숫자에는 톡을 세지 않는다
+        get(LIST, host)
+                .andExpect(jsonPath("$.unreadCount").value(0))
+                .andExpect(jsonPath("$.unreadByCategory.CHAT").value(1))
+                .andExpect(jsonPath("$.items[0].type").value("CHAT"))
+                .andExpect(jsonPath("$.items[0].body").value("새 메시지 2개 · 이*암: 10분 늦어요"))
+                .andExpect(jsonPath("$.items[0].path").value("/meetups/" + id + "/chat"));
+
+        // 알림함을 열어도 톡은 그대로, 톡방에 들어가면 읽음
+        post("/api/me/notifications/read-all", host, null).andExpect(status().isNoContent());
+        get(LIST, host).andExpect(jsonPath("$.unreadByCategory.CHAT").value(1));
+        put(chat + "/read", host, "{\"lastId\":999}").andExpect(status().isNoContent());
+        get(LIST, host).andExpect(jsonPath("$.unreadByCategory.CHAT").value(0));
+
+        // 읽은 뒤 새 메시지는 1부터 다시, 톡 탭 모두 읽음
+        post(chat, anam, "{\"body\":\"도착!\"}").andExpect(status().isOk());
+        get(LIST, host).andExpect(jsonPath("$.items[0].body").value("이*암: 도착!"));
+        post("/api/me/notifications/read-all?category=CHAT", host, null).andExpect(status().isNoContent());
+        get(LIST, host).andExpect(jsonPath("$.unreadByCategory.CHAT").value(0));
+    }
+
+    @Test
     void 같은_3교시의_참여_알림은_한_줄로_합치고_최신_내용으로_바꾼다() throws Exception {
         String host = signup("godae", "김고대", 61);
         String anam = signup("anam", "이안암", 61);

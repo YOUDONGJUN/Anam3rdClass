@@ -123,6 +123,18 @@ export function useReadAllNotifications() {
   })
 }
 
+/** [모두 읽음]: 톡까지 전부 읽음으로 하고 목록을 다시 불러온다 */
+export function useReadEverything() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => api<void>('/api/me/notifications/read-all?category=ALL', { method: 'POST' }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: keys.notifications })
+      void qc.invalidateQueries({ queryKey: keys.unreadNotifications })
+    },
+  })
+}
+
 // ---------------- 로그인 · 가입 (로그인 없이 호출) ----------------
 
 /** 가입할 수 있는 학교와 학교마다 고를 수 있는 기수(1 ~ 최신)·학과 */

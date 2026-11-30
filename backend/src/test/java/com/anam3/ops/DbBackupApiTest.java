@@ -59,7 +59,7 @@ class DbBackupApiTest extends ApiTestSupport {
         assertThat(files.get("members.csv").lines().findFirst().orElse("")).contains("name").contains("email");
         assertThat(files.get("members.csv")).contains("\"김고대\"");
         assertThat(files.get("meetups.csv").lines().count()).isEqualTo(1); // 빈 표도 열 이름은 남는다
-        assertThat(files.get("_backup.txt")).contains("flyway_version=35");
+        assertThat(files.get("_backup.txt")).contains("flyway_version=36");
 
         // 10분에 한 번
         post("/api/admin/backups", owner, null).andExpect(status().isBadRequest())

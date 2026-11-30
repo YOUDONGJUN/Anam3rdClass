@@ -110,7 +110,7 @@ class ChatApiTest extends ApiTestSupport {
     }
 
     @Test
-    void 새_메시지는_다른_원우에게_폰_알림으로_가고_알림함에는_쌓이지_않는다() throws Exception {
+    void 새_메시지는_다른_원우에게_폰_알림으로_가고_알림함에는_톡방_한_줄로_쌓인다() throws Exception {
         twoJoined();
         say(host, "치킨 먹을까요").andExpect(status().isOk());
 
@@ -121,8 +121,9 @@ class ChatApiTest extends ApiTestSupport {
         assertThat(got.getFirst().body()).isEqualTo("김*대: 치킨 먹을까요");
         assertThat(got.getFirst().path()).isEqualTo("/meetups/" + meetupId + "/chat");
         assertThat(chatPushes("horang-phone")).isEmpty(); // 아직 함께하지 않는다
+        // 알림함: 받는 원우에게만 한 줄 (보낸 사람 · 함께하지 않는 원우에게는 없다)
         assertThat(jdbc.queryForObject("select count(*) from notifications where type = 'CHAT'", Long.class))
-                .isZero();
+                .isEqualTo(1L);
 
         // 같은 톡방은 30초에 한 번만 울린다
         say(host, "아니면 피자").andExpect(status().isOk());

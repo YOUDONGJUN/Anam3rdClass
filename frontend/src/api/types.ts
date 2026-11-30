@@ -112,9 +112,15 @@ export interface NotificationItem {
   read: boolean
 }
 
+/** 알림함 탭: 3교시 소식 · 톡 · 학교 소식 (서버 PushType.category 와 같게) */
+export type NotificationCategory = 'MEETUP' | 'CHAT' | 'NEWS'
+
 export interface NotificationList {
   items: NotificationItem[]
+  /** 종 숫자 (톡 빼고) */
   unreadCount: number
+  /** 탭별 안 읽은 수 (예전 서버는 없다) */
+  unreadByCategory?: Record<NotificationCategory, number>
 }
 
 export interface Department {

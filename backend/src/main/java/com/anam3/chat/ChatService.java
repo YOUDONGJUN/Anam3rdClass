@@ -42,6 +42,7 @@ import com.anam3.live.LiveHub;
 import com.anam3.meetup.Meetup;
 import com.anam3.meetup.MeetupMapper;
 import com.anam3.meetup.MeetupRepository;
+import com.anam3.push.NotificationService;
 import com.anam3.meetup.Participation;
 import com.anam3.meetup.ParticipationRepository;
 import com.anam3.member.Member;
@@ -90,6 +91,7 @@ public class ChatService {
     private final ChatPolls polls;
     private final LiveHub live;
     private final PushService push;
+    private final NotificationService notifications;
     private final Clock clock;
     private final RateLimiter sendLimit;
     private final RateLimiter pushLimit;
@@ -98,7 +100,9 @@ public class ChatService {
     public ChatService(ChatMessageRepository messages, ChatStateRepository states, ChatReactionRepository reactions,
             MeetupRepository meetups, ParticipationRepository participations, MemberRepository members,
             MemberBlockRepository blocks, MeetupMapper mapper, PhotoStorage storage, PhotoUploads photoUploads,
-            ChatPolls polls, LiveHub live, PushService push, Clock clock, RateLimits limits) {
+            ChatPolls polls, LiveHub live, PushService push, NotificationService notifications, Clock clock,
+            RateLimits limits) {
+        this.notifications = notifications;
         this.photoUploads = photoUploads;
         this.polls = polls;
         this.messages = messages;
@@ -509,6 +513,7 @@ public class ChatService {
     private MessageView sent(Room room, LoginMember viewer, ChatMessage message, Instant now, Set<Long> mentioned) {
         Long meetupId = room.meetup().getId();
         stateOf(room.meetup(), viewer.id()).readUpTo(message.getId());
+        notifications.readChat(viewer.id(), meetupId); // 보냈으면 이 톡방은 본 것
         live.publish(room.memberIds(), "chat", Map.of("meetupId", meetupId, "messageId", message.getId()));
         notifyNew(room, message, mentioned);
         return views(List.of(message), room, viewer, now).getFirst();
@@ -623,6 +628,8 @@ public class ChatService {
         long before = state.getLastReadId();
         state.readUpTo(Math.min(lastId, last == null ? 0 : last));
         live.viewing(viewer.id(), meetupId);
+        // 톡방을 봤으니 알림함의 이 톡방 줄 · 나를 부른 줄도 읽음
+        notifications.readChat(viewer.id(), meetupId);
         // 내 다른 기기(폰·PC)의 안 읽은 수도 맞춘다
         live.publish(List.of(viewer.id()), "chat-read", Map.of("meetupId", meetupId));
         // 더 읽었으면 톡방을 연 다른 원우 화면의 "안 읽은 사람 수"를 줄인다 (1분마다 오는 '보고 있어요'는 빼고)
@@ -720,9 +727,8 @@ public class ChatService {
         Instant now = clock.instant();
         boolean aroundMeetup = !now.isBefore(m.getMeetAt().minus(NIGHT_BEFORE))
                 && now.isBefore(m.getMeetAt().plus(NIGHT_AFTER));
-        if (QuietHours.contains(now) && !aroundMeetup) {
-            return;
-        }
+        // 밤에는 폰을 울리지 않지만 알림함에는 담는다 (아침에 본다)
+        boolean quiet = QuietHours.contains(now) && !aroundMeetup;
         Member sender = message.getMember();
         Set<Long> muted = new HashSet<>(states.findMutedMemberIds(m.getId()));
         Set<Long> blockedSender = blocks.findBlockerIds(sender.getId());
@@ -730,13 +736,15 @@ public class ChatService {
                 .filter(id -> !id.equals(sender.getId()) && !blockedSender.contains(id))
                 .filter(id -> !live.isViewing(id, m.getId()))
                 .toList();
-        List<Long> to = room.memberIds().stream()
+        // 알림함에 담을 원우 (조용히 해 둔 톡방은 빼고 · 30초 묶음과 상관없이)
+        List<Long> inbox = room.memberIds().stream()
                 .filter(id -> !id.equals(sender.getId()) && !mentioned.contains(id))
                 .filter(id -> !muted.contains(id) && !blockedSender.contains(id))
                 .filter(id -> !live.isViewing(id, m.getId()))
-                .filter(id -> pushLimit.tryAcquire(id + ":" + m.getId(), now))
                 .toList();
-        if (to.isEmpty() && called.isEmpty()) {
+        List<Long> to = quiet ? List.of()
+                : inbox.stream().filter(id -> pushLimit.tryAcquire(id + ":" + m.getId(), now)).toList();
+        if (inbox.isEmpty() && called.isEmpty()) {
             return;
         }
         // 성사 전에는 서로 가려진 이름 (3교시 공개 규칙). 같은 톡방 사람은 모두 같은 규칙이라 한 번에 보낸다
@@ -747,13 +755,20 @@ public class ChatService {
         String text = message.getSticker() != null ? ChatStickers.preview(message.getSticker())
                 : message.getBody() != null ? shorten(message.getBody(), 80)
                 : "사진 " + message.getPhotos().size() + "장을 보냈어요";
+        String path = "/meetups/" + m.getId() + "/chat";
+        PushMessage chat = new PushMessage(PushType.CHAT, m.getTitle(), name + ": " + text, path, "chat-" + m.getId());
+        notifications.recordChat(inbox, chat);
         if (!to.isEmpty()) {
-            push.sendPushOnly(to, new PushMessage(PushType.CHAT, m.getTitle(), name + ": " + text,
-                    "/meetups/" + m.getId() + "/chat", "chat-" + m.getId()));
+            push.sendPushOnly(to, chat);
         }
         if (!called.isEmpty()) {
-            push.sendPushOnly(called, new PushMessage(PushType.CHAT, m.getTitle(), name + "님이 나를 불렀어요: " + text,
-                    "/meetups/" + m.getId() + "/chat", "chat-" + m.getId() + "-mention"));
+            // 나를 부른 글은 묻히지 않게 알림함에 따로 한 줄씩
+            PushMessage call = new PushMessage(PushType.CHAT, m.getTitle(), name + "님이 나를 불렀어요: " + text, path,
+                    "chat-" + m.getId() + "-mention-" + message.getId());
+            notifications.record(called, call);
+            if (!quiet) {
+                push.sendPushOnly(called, call);
+            }
         }
     }
 

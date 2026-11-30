@@ -55,6 +55,10 @@ public class Notification {
     @Column(name = "read_at")
     private Instant readAt;
 
+    /** 톡방 묶음: 안 읽은 새 메시지 수 (다른 알림은 1) */
+    @Column(name = "merged_count", nullable = false)
+    private int mergedCount = 1;
+
     protected Notification() {
     }
 
@@ -72,6 +76,15 @@ public class Notification {
         this.body = cut(message.body(), 300);
         this.path = cut(message.path(), 200);
         this.createdAt = now;
+    }
+
+    /** 톡방 묶음에 새 메시지: 안 읽은 채면 하나 더 세고, 읽었으면 1부터. 내용은 "새 메시지 N개 · 이*암: …" */
+    public void refreshChat(PushMessage message, Instant now) {
+        this.mergedCount = readAt == null ? mergedCount + 1 : 1;
+        refresh(message, now);
+        if (mergedCount > 1) {
+            this.body = cut("새 메시지 " + mergedCount + "개 · " + message.body(), 300);
+        }
     }
 
     private static String cut(String s, int max) {

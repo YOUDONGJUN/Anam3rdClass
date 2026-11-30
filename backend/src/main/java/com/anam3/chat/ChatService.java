@@ -92,6 +92,7 @@ public class ChatService {
     private final LiveHub live;
     private final PushService push;
     private final NotificationService notifications;
+    private final LinkPreviews linkPreviews;
     private final Clock clock;
     private final RateLimiter sendLimit;
     private final RateLimiter pushLimit;
@@ -100,9 +101,10 @@ public class ChatService {
     public ChatService(ChatMessageRepository messages, ChatStateRepository states, ChatReactionRepository reactions,
             MeetupRepository meetups, ParticipationRepository participations, MemberRepository members,
             MemberBlockRepository blocks, MeetupMapper mapper, PhotoStorage storage, PhotoUploads photoUploads,
-            ChatPolls polls, LiveHub live, PushService push, NotificationService notifications, Clock clock,
-            RateLimits limits) {
+            ChatPolls polls, LiveHub live, PushService push, NotificationService notifications,
+            LinkPreviews linkPreviews, Clock clock, RateLimits limits) {
         this.notifications = notifications;
+        this.linkPreviews = linkPreviews;
         this.photoUploads = photoUploads;
         this.polls = polls;
         this.messages = messages;
@@ -224,6 +226,7 @@ public class ChatService {
         Map<Long, List<ReactionView>> reacted = reactionsOf(ids, viewer.id());
         Map<Long, ChatPolls.PollView> pollViews = polls.views(ids, viewer.id());
         Map<Long, List<Long>> mentioned = polls.mentions(ids);
+        Map<Long, LinkPreviews.LinkPreview> links = linkPreviews.of(ids);
         Map<Long, Member> people = new HashMap<>();
         room.people().forEach(p -> people.put(p.getMember().getId(), p.getMember()));
         return list.stream()
@@ -245,7 +248,7 @@ public class ChatService {
                             && (m.isSentBy(viewer.id()) || room.meetup().isHostedBy(viewer.id()));
                     return new MessageView(v.id(), v.kind(), v.sender(), v.mine(), v.body(), v.sticker(), v.photos(),
                             v.deleted(), v.hidden(), v.createdAt(), v.reply(), v.reactions(), names,
-                            ms.contains(viewer.id()), poll, canClose);
+                            ms.contains(viewer.id()), poll, canClose, links.get(m.getId()));
                 })
                 .toList();
     }
@@ -267,7 +270,7 @@ public class ChatService {
                         refs.get(sender.getId())),
                 mine, hidden ? null : m.getBody(), hidden ? null : m.getSticker(), photoViews, m.isDeleted(),
                 hidden, m.getCreatedAt(), gone ? null : reply, gone ? List.of() : reacted, List.of(), false, null,
-                false);
+                false, null);
     }
 
     /** 다른 메시지를 한 줄로 (답장의 원래 메시지 · 톡방 공지) */
@@ -378,7 +381,30 @@ public class ChatService {
         }
         Set<Long> mentioned = mentioned(room, viewer, req.mentions());
         polls.mention(message.getId(), mentioned);
+        attachLinkCard(room, message);
         return sent(room, viewer, message, now, mentioned);
+    }
+
+    /** 지도 링크가 있으면 (저장이 끝난 뒤) 뒤에서 카드를 만들고, 다 되면 그 메시지만 다시 받으라고 알린다 */
+    private void attachLinkCard(Room room, ChatMessage message) {
+        if (message.getBody() == null) {
+            return;
+        }
+        Long meetupId = room.meetup().getId();
+        Long messageId = message.getId();
+        List<Long> memberIds = List.copyOf(room.memberIds());
+        Runnable start = () -> linkPreviews.attachLater(messageId, message.getBody(), () -> live.publish(memberIds,
+                "chat-change", Map.of("meetupId", meetupId, "messageId", messageId)));
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    start.run();
+                }
+            });
+        } else {
+            start.run();
+        }
     }
 
     /** 부른 원우: 이 톡방에 함께하는 원우만 (ref → 회원), 나는 빼고 */

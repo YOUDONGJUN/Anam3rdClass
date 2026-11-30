@@ -102,7 +102,9 @@ public final class ChatDtos {
             /** 부른 원우 이름 (3교시 공개 규칙대로) · 나를 불렀는지 */
             List<String> mentions, boolean mentionsMe,
             /** 투표 메시지면 투표 (아니면 null) · canClose: 마감할 수 있다 (만든 사람 · 연 사람) */
-            ChatPolls.PollView poll, boolean canClosePoll) {
+            ChatPolls.PollView poll, boolean canClosePoll,
+            /** 지도 링크 카드 (카카오맵 · 네이버지도 링크가 있으면, 보낸 뒤 잠시 뒤에 붙는다) */
+            LinkPreviews.LinkPreview link) {
     }
 
     /**

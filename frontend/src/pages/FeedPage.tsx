@@ -9,6 +9,7 @@ import { FeedFilterBar, FeedToolbar, FilterSheet, OriginNote, SortSheet } from '
 import { MeetupRow, MeetupRowSkeleton } from '../components/MeetupRow'
 import { NextDeparture } from '../components/NextDeparture'
 import { HandCard } from '../components/HandCard'
+import { PushPromptCard } from '../components/PushPromptCard'
 import { EmptyState, ErrorState, Segmented } from '../components/ui'
 import { buttonClass, cardClass } from '../components/styles'
 import {
@@ -219,6 +220,7 @@ export function FeedPage() {
       <BoardSheet>
         <PinnedNotice />
         {/* 손들기는 우리 학교 안에서만 모은다 */}
+        {scope === 'upcoming' && <PushPromptCard />}
         {scope === 'upcoming' && board === 'school' && <HandCard />}
         {scope === 'upcoming' && <RankingTeaser />}
 

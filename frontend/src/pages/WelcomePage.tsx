@@ -16,6 +16,7 @@ import { saveReturnPath, startKakaoLogin } from '../lib/kakao'
 import { appInfo, appleSignIn, isApp, kakaoAppToken } from '../lib/native'
 import { affiliation } from '../lib/person'
 import { useSlowServer } from '../lib/hooks'
+import { formatDate, formatTime } from '../lib/time'
 
 /** 카카오 심볼 (말풍선) */
 function KakaoSymbol() {
@@ -233,6 +234,43 @@ function SignOutNotice() {
   )
 }
 
+interface MeetupPreview {
+  id: number
+  title: string
+  meetAt: string
+  participantCount: number
+  minPeople: number | null
+  maxPeople: number | null
+  status: 'RECRUITING' | 'CONFIRMED' | 'FAILED' | 'DONE' | 'CANCELED'
+  serviceName: string
+}
+
+/** 공유 링크로 처음 온 원우: 어떤 3교시에 초대받았는지 먼저 보여 준다 (제목 · 시간 · 인원만) */
+function InvitedMeetup({ from }: { from: string }) {
+  const id = from.match(/^\/meetups\/(\d+)/)?.[1]
+  const { data } = useQuery({
+    queryKey: ['meetupPreview', id],
+    queryFn: () => api<MeetupPreview>(`/api/public/meetups/${id}/preview`),
+    enabled: !!id,
+    retry: false,
+    staleTime: 60_000,
+  })
+  if (!data) return null
+  const open = data.status === 'RECRUITING' || data.status === 'CONFIRMED'
+  const count = `${data.participantCount}${data.maxPeople ? `/${data.maxPeople}` : ''}명`
+  return (
+    <div className="mb-4 rounded-2xl border border-line bg-surface px-4 py-3.5">
+      <p className="text-[12px] font-bold text-accent-ink">{open ? '초대받은 3교시' : '이미 지난 3교시예요'}</p>
+      <p className="mt-1 text-[17px] leading-snug font-extrabold break-keep text-ink [overflow-wrap:anywhere]">{data.title}</p>
+      <p className="mt-1 text-sm text-ink-2">
+        {formatDate(data.meetAt)} {formatTime(data.meetAt)} · {count}
+        {data.status === 'CONFIRMED' ? ' · 성사!' : data.status === 'RECRUITING' && data.minPeople ? ` · ${data.minPeople}명이면 성사` : ''}
+      </p>
+      {open && <p className="mt-2 text-[13px] text-ink-3">학교 메일로 가입하면 바로 '나도 콜' 할 수 있어요</p>}
+    </div>
+  )
+}
+
 export function WelcomePage() {
   const slow = useSlowServer()
   const location = useLocation()
@@ -270,6 +308,7 @@ export function WelcomePage() {
       <section className="flex flex-col px-4 pt-6 pb-10 sm:px-10 lg:min-h-dvh lg:justify-center lg:px-16 lg:py-12">
         <div className="mx-auto w-full max-w-sm">
           <SignOutNotice />
+          <InvitedMeetup from={from} />
           {slow && <p className="mb-4 rounded-xl bg-surface-2 px-4 py-3 text-sm text-ink-2">서버를 깨우는 중이에요. 최대 1분 걸릴 수 있어요</p>}
           <div className="rounded-3xl border border-line bg-surface p-6 shadow-[0_12px_40px_-16px_rgb(0_0_0/0.18)] sm:p-7">
             <h2 className="text-xl font-extrabold tracking-[-0.02em] text-ink">

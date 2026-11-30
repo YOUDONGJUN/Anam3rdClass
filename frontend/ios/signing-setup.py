@@ -88,7 +88,7 @@ CAPABILITIES = {
 
 
 def ensure_capabilities(api: Api, bundle_pk: str) -> None:
-    found = api.call("GET", f"/bundleIds/{bundle_pk}/bundleIdCapabilities?limit=200")
+    found = api.call("GET", f"/bundleIds/{bundle_pk}/bundleIdCapabilities")
     have = {item["attributes"]["capabilityType"] for item in found["data"]}
     for capability, settings in CAPABILITIES.items():
         if capability in have:

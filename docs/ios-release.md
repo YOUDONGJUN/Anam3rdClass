@@ -15,7 +15,15 @@ Mac 이 없어서 서명 준비는 윈도우에서 스크립트로, 빌드·서�
    python frontend/ios/signing-setup.py --key-id <키 ID> --issuer-id <발급자 ID> --p8 <.p8 경로> --set-github-secrets
    ```
    만든 파일(인증서 개인 키 포함)은 `~/anam3-keys/ios/` 에 저장돼요 — 저장소 밖, 따로 백업
-3. **앱 만들기**: App Store Connect › 앱 › **+** › 신규 앱
+   - 번들 ID 에 **푸시 알림 · Apple 로그인** 기능도 켜요 (프로파일에 권한이 들어가야 해서 프로파일보다 먼저)
+   - 기능을 켜기 전에 만든 프로파일이면 `--force` 로 다시 만들어요 (업로드 워크플로가 권한이 없으면 알려 줘요)
+3. **푸시 · Apple 로그인 키** (서버용, API 로는 못 만들어서 손으로):
+   developer.apple.com › Certificates, Identifiers & Profiles › **Keys** › **+**
+   - 이름 아무거나, **Apple Push Notifications service (APNs)** 와 **Sign in with Apple** 둘 다 체크
+     (Sign in with Apple 의 Configure 에서 Primary App ID 는 `kr.anam3.app`)
+   - `.p8` 은 **한 번만** 받을 수 있어요 → `~/anam3-keys/` 에 보관
+   - Render 환경변수: `APPLE_TEAM_ID`(팀 ID) · `APPLE_KEY_ID`(이 키의 ID) · `APPLE_PRIVATE_KEY`(.p8 내용 그대로)
+4. **앱 만들기**: App Store Connect › 앱 › **+** › 신규 앱
    - 플랫폼 iOS · 이름 `안암3교시` · 기본 언어 한국어 · 번들 ID `kr.anam3.app` · SKU `anam3` · 전체 액세스
 
 ## 2. 올리기
@@ -39,9 +47,13 @@ GitHub › Actions › **iOS 앱스토어 업로드** › Run workflow → 10~30
 
 빌드를 고르고 **심사에 제출** → 보통 24~48시간.
 
-## 아직 없는 것
+## 앱스토어 빌드에만 있는 것
 
-- **아이폰 푸시 알림**: APNs 키 · 앱 코드(AppDelegate 토큰 전달)가 더 필요해요. 지금 앱은 알림 설정을 "못 씀"으로 보여줘요.
+- **푸시 알림**: 서버가 Apple 푸시 서버(APNs)로 바로 보내요 (Firebase 안 씀). `APPLE_*` 환경변수가 있어야 해요
+- **Apple 로그인**: 첫 화면 맨 위 "Apple로 계속하기". 처음이면 카카오처럼 학교 이메일 인증을 거치고,
+  이미 가입한 학교 이메일이면 그 계정에 이어져요. 탈퇴하면 Apple 연결도 풀어요 (심사 지침 5.1.1)
+- 두 기능은 권한(`App.entitlements`)이 필요해서 업로드 워크플로가 붙여요. 서명 없이 만드는 설치 파일(ios.yml)에는 없어서
+  앱이 알림을 "못 씀"으로 보여 주고 Apple 버튼도 숨겨요 (`Info.plist` `AnamStoreBuild`)
 
 ## 1년마다
 

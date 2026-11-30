@@ -2,7 +2,7 @@
 아이폰 앱스토어 서명 준비 — Mac 없이 윈도우에서 한 번 돌린다 (docs/ios-release.md)
 
 App Store Connect API 키로 아래를 만든다:
-  1. 번들 ID kr.anam3.app 등록 (없으면)
+  1. 번들 ID kr.anam3.app 등록 (없으면) + 푸시 알림 · Apple 로그인 기능 켜기
   2. 배포 인증서 (Apple Distribution) — 개인 키는 이 PC 에서 만든다
   3. App Store 프로비저닝 프로파일
 결과는 --out 폴더에 저장하고, --set-github-secrets 를 주면 GitHub 저장소 Secrets 7개도 넣는다.
@@ -80,6 +80,30 @@ def ensure_bundle_id(api: Api) -> tuple[str, str]:
     return made["data"]["id"], made["data"]["attributes"]["seedId"]
 
 
+# 번들 ID 에 켜 둘 기능. 프로파일을 만들기 전에 켜야 프로파일에 권한이 들어간다 (App.entitlements 와 같게)
+CAPABILITIES = {
+    "PUSH_NOTIFICATIONS": None,
+    "APPLE_ID_AUTH": [{"key": "APPLE_ID_AUTH_APP_CONSENT", "options": [{"key": "PRIMARY_APP_CONSENT"}]}],
+}
+
+
+def ensure_capabilities(api: Api, bundle_pk: str) -> None:
+    found = api.call("GET", f"/bundleIds/{bundle_pk}/bundleIdCapabilities?limit=200")
+    have = {item["attributes"]["capabilityType"] for item in found["data"]}
+    for capability, settings in CAPABILITIES.items():
+        if capability in have:
+            print(f"기능 있음: {capability}")
+            continue
+        attributes = {"capabilityType": capability}
+        if settings:
+            attributes["settings"] = settings
+        api.call("POST", "/bundleIdCapabilities", {"data": {
+            "type": "bundleIdCapabilities",
+            "attributes": attributes,
+            "relationships": {"bundleId": {"data": {"type": "bundleIds", "id": bundle_pk}}}}})
+        print(f"기능 켬: {capability}")
+
+
 def create_certificate(api: Api, out: Path) -> tuple[str, rsa.RSAPrivateKey, x509.Certificate]:
     key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     csr = (x509.CertificateSigningRequestBuilder()
@@ -147,6 +171,7 @@ def main() -> None:
 
     api = Api(make_token(a.key_id, a.issuer_id, a.p8))
     bundle_pk, team_id = ensure_bundle_id(api)
+    ensure_capabilities(api, bundle_pk)
     cert_id, key, cert = create_certificate(api, a.out)
     password = write_p12(a.out, key, cert)
     profile = create_profile(api, a.out, bundle_pk, cert_id)

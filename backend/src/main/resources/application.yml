@@ -65,6 +65,14 @@ app:
   android:
     package-name: kr.anam3.app
     cert-sha256: ${ANDROID_CERT_SHA256:}
+  # 아이폰: Apple 개발자 키 (.p8) 하나로 푸시(APNs)와 Apple 로그인 연결 해제를 한다 (docs/ios-release.md)
+  # 없으면 아이폰 푸시는 로그에만 남기고, Apple 로그인은 되지만 탈퇴할 때 Apple 연결을 풀지 못한다
+  apple:
+    team-id: ${APPLE_TEAM_ID:}
+    key-id: ${APPLE_KEY_ID:}
+    private-key: ${APPLE_PRIVATE_KEY:}
+    bundle-id: kr.anam3.app
+    apns-sandbox: ${APNS_SANDBOX:false}
   mail:
     # 보내는 사람 주소 (비우면 SPRING_MAIL_USERNAME)
     from: ${MAIL_FROM:}

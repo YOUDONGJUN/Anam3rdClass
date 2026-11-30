@@ -1,4 +1,4 @@
-// 안드로이드 앱(Capacitor)에서만 쓰는 기능. 웹에서는 isApp=false 라 아무것도 하지 않는다.
+// 앱(Capacitor · 안드로이드 · 아이폰)에서만 쓰는 기능. 웹에서는 isApp=false 라 아무것도 하지 않는다.
 // 앱은 이 웹 화면을 그대로 불러오고(capacitor.config.ts server.url), 아래 플러그인으로 폰 기능을 쓴다.
 // ⚠️ 플러그인(@capacitor/*) 버전을 올리면 앱도 다시 빌드해서 올려야 한다 (웹과 앱의 플러그인 버전이 맞아야 한다).
 import { Capacitor, registerPlugin, SystemBars, SystemBarsStyle, SystemBarType } from '@capacitor/core'
@@ -19,15 +19,25 @@ export const PUSH_CHANNEL = 'anam3'
 export interface AppInfo {
   version: string
   build: number
-  /** google-services.json 을 넣고 빌드한 앱인지 (없으면 푸시를 등록하면 앱이 꺼진다) */
+  /**
+   * 푸시를 쓸 수 있는 빌드인지. 안드로이드: google-services.json 을 넣고 빌드한 앱 (없으면 푸시를 등록하면 앱이 꺼진다).
+   * 아이폰: 앱스토어 빌드 (서명 없이 만든 설치 파일은 푸시 권한이 없다)
+   */
   pushAvailable: boolean
   kakaoAvailable: boolean
+  /** 아이폰 앱스토어 빌드만: Apple 로그인 (예전 앱 · 안드로이드는 없음) */
+  appleAvailable?: boolean
 }
 
-/** 앱 전용 네이티브 기능 (android/app/src/main/java/kr/anam3/app/AnamNativePlugin.kt) */
+/**
+ * 앱 전용 네이티브 기능 — 안드로이드: android/app/src/main/java/kr/anam3/app/AnamNativePlugin.kt,
+ * 아이폰: ios/App/App/AnamNative.swift (info · appleLogin 만)
+ */
 interface AnamNativePlugin {
   info(): Promise<AppInfo>
   kakaoLogin(): Promise<{ accessToken: string }>
+  /** nonce: 원래 값의 SHA-256 (16진수). 토큰 안에 이 값이 들어간다 */
+  appleLogin(options: { nonce: string }): Promise<{ identityToken: string; authorizationCode?: string }>
   /** 갤러리(사진/안암3교시)에 저장. data 는 base64 */
   savePhoto(options: { data: string; mimeType: string; fileName: string }): Promise<void>
 }
@@ -65,6 +75,30 @@ export async function kakaoAppToken(): Promise<string | null> {
     throw new Error(e instanceof Error && e.message ? e.message : '카카오 로그인에 실패했어요. 다시 시도해 주세요', {
       cause: e,
     })
+  }
+}
+
+export interface AppleCredential {
+  identityToken: string
+  authorizationCode: string | null
+  /** 서버가 토큰 안의 값과 맞춰 볼 원래 값 */
+  nonce: string
+}
+
+function hex(bytes: ArrayBuffer | Uint8Array): string {
+  return Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+/** 아이폰 앱: Apple 로 로그인 → 서버에 넘길 토큰. 취소하면 null */
+export async function appleSignIn(): Promise<AppleCredential | null> {
+  const nonce = hex(crypto.getRandomValues(new Uint8Array(32)))
+  const hashed = hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(nonce)))
+  try {
+    const res = await AnamNative.appleLogin({ nonce: hashed })
+    return { identityToken: res.identityToken, authorizationCode: res.authorizationCode ?? null, nonce }
+  } catch (e) {
+    if (errorCode(e) === 'CANCELLED') return null
+    throw new Error('Apple 로그인에 실패했어요. 다시 시도해 주세요', { cause: e })
   }
 }
 
@@ -185,9 +219,10 @@ export function currentPushToken(): string | null {
   return pushToken
 }
 
-/** 이 폰의 알림 토큰을 서버에 알린다 (로그인한 원우 앞으로) */
+/** 이 폰의 알림 토큰을 서버에 알린다 (로그인한 원우 앞으로). 아이폰은 APNs 기기 토큰, 안드로이드는 Firebase 토큰 */
 export function sendPushToken(token: string) {
-  void api('/api/me/push/devices', { method: 'POST', body: { token, platform: 'android' } }).catch(() => {})
+  const platform = Capacitor.getPlatform() === 'ios' ? 'ios' : 'android'
+  void api('/api/me/push/devices', { method: 'POST', body: { token, platform } }).catch(() => {})
 }
 
 export type PushState = 'granted' | 'denied' | 'unavailable'
@@ -201,7 +236,7 @@ export async function pushPermission(): Promise<PushState> {
 }
 
 /**
- * 이 폰으로 알림 받기. 처음이면 알림 권한을 묻는다 (안드로이드 13+).
+ * 이 폰으로 알림 받기. 처음이면 알림 권한을 묻는다 (안드로이드 13+ · 아이폰).
  * 토큰이 나오면 onToken 으로 알려 준다 → 서버에 등록
  */
 export async function enablePush(onToken: (token: string) => void, { ask = true }: { ask?: boolean } = {}): Promise<PushState> {
@@ -212,13 +247,16 @@ export async function enablePush(onToken: (token: string) => void, { ask = true 
     perm = await PushNotifications.requestPermissions()
   }
   if (perm.receive !== 'granted') return 'denied'
-  await PushNotifications.createChannel({
-    id: PUSH_CHANNEL,
-    name: '3교시·공지 알림',
-    description: '참여·성사·시간 변경·마감·공지 알림',
-    importance: 4,
-    visibility: 1,
-  })
+  if (Capacitor.getPlatform() === 'android') {
+    // 알림 채널은 안드로이드에만 있다
+    await PushNotifications.createChannel({
+      id: PUSH_CHANNEL,
+      name: '3교시·공지 알림',
+      description: '참여·성사·시간 변경·마감·공지 알림',
+      importance: 4,
+      visibility: 1,
+    })
+  }
   onPushToken = onToken
   if (!registrationListening) {
     registrationListening = true

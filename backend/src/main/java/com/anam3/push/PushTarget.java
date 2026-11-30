@@ -14,6 +14,10 @@ public record PushTarget(Long memberId, String pushOff, String token, String pla
         return PushDevice.WEB.equals(platform);
     }
 
+    public boolean isIos() {
+        return PushDevice.IOS.equals(platform);
+    }
+
     public WebSubscription webSubscription() {
         return new WebSubscription(token, p256dh, authSecret);
     }

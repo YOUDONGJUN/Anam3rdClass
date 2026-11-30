@@ -30,6 +30,18 @@ public final class AuthDtos {
     }
 
     /** 앱(안드로이드)이 카카오톡으로 로그인해서 받은 카카오 액세스 토큰 */
+    /** 아이폰 앱: Apple 로 로그인해서 받은 identity token · authorization code, 앱이 만든 nonce 원래 값 */
+    public record AppleLoginRequest(
+            @NotBlank(message = "Apple 로그인을 다시 시도해 주세요")
+            @Size(max = 4000, message = "Apple 로그인을 다시 시도해 주세요")
+            String identityToken,
+            @Size(max = 1000, message = "Apple 로그인을 다시 시도해 주세요")
+            String authorizationCode,
+            @NotBlank(message = "Apple 로그인을 다시 시도해 주세요")
+            @Size(max = 200, message = "Apple 로그인을 다시 시도해 주세요")
+            String nonce) {
+    }
+
     public record KakaoAppLoginRequest(
             @NotBlank(message = "카카오 로그인을 다시 시도해 주세요")
             @Size(max = 1000, message = "카카오 로그인을 다시 시도해 주세요")

@@ -2,11 +2,7 @@ package com.anam3.meetup;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.time.Instant;
-
 import org.junit.jupiter.api.Test;
-
-import com.anam3.meetup.MeetupPreviewController.MeetupPreview;
 
 class MeetupPreviewTest {
 
@@ -17,15 +13,12 @@ class MeetupPreviewTest {
             """;
 
     @Test
-    void 공유_미리보기는_제목_시간_인원만_넣고_특수문자를_이스케이프한다() {
-        MeetupPreview p = new MeetupPreview(1L, "치맥 \"한잔\" & $1", Instant.parse("2026-12-01T10:00:00Z"), 2, 3, 6,
-                MeetupStatus.RECRUITING, "고려대", "안암3교시");
+    void 공유_미리보기는_3교시_정보_없이_초대_문구만_넣는다() {
+        String html = MeetupPreviewController.withInvite(HTML);
 
-        String html = MeetupPreviewController.withPreview(HTML, p);
-
-        assertThat(html).contains("<meta property=\"og:title\" content=\"[안암3교시] 치맥 &quot;한잔&quot; &amp; $1\" />");
-        assertThat(html).contains("12월 1일 (화) 19:00 · 2/6명 · 3명이면 성사");
-        assertThat(html).contains("<title>[안암3교시] 치맥");
+        assertThat(html).contains("<meta property=\"og:title\" content=\"[안암3교시] 3교시에 초대받았어요\" />");
+        assertThat(html).contains("<meta property=\"og:description\" content=\"학교 메일로 로그인하고 확인해 보세요\" />");
+        assertThat(html).contains("<title>안암3교시 · 수업 끝나고 번개</title>");
         assertThat(html).doesNotContain("기본 설명");
     }
 }

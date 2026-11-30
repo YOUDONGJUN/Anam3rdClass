@@ -49,8 +49,6 @@ public class SecurityConfig {
                         // 실시간 연결(/api/live)이 끝날 때의 비동기 디스패치: 처음 요청에서 이미 로그인을 확인했다
                         .dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
                         .requestMatchers("/api/auth/**", "/api/health").permitAll()
-                        // 공유 링크 미리보기: 제목 · 시간 · 인원만 (MeetupPreviewController)
-                        .requestMatchers(HttpMethod.GET, "/api/public/**").permitAll()
                         // 화면 오류 알리기: 로그인 전 첫 화면에서도 날 수 있다 (IP 마다 횟수 제한)
                         .requestMatchers(HttpMethod.POST, "/api/client-errors").permitAll()
                         // 폴더 저장소(내 PC·테스트)의 사진: 로그인 대신 서명된 주소로 확인한다 (LocalFileController)

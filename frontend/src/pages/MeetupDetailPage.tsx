@@ -63,7 +63,7 @@ import { useNow } from '../lib/hooks'
 import { downloadIcs, googleCalendarUrl, type CalendarEvent } from '../lib/calendar'
 import { MAP_PROVIDERS } from '../lib/map'
 import { useServiceName } from '../lib/useServiceName'
-import { CATEGORY, findOverlap, headcount, hiddenNamesNote, isLive, lateJoinConfirm, seatsCaption, seatsToAdd, showsLateJoin, sortCategories, weeklyLabelOf } from '../lib/meetup'
+import { CATEGORY, findOverlap, headcount, hiddenNamesNote, isLive, joinConfirmMessage, markNameNoticeSeen, seatsCaption, seenNameNotice, seatsToAdd, showsLateJoin, sortCategories, weeklyLabelOf } from '../lib/meetup'
 import { isApp, shareLink } from '../lib/native'
 import { affiliation } from '../lib/person'
 import { formatDate, formatDateTime, formatDayLabel, formatRemaining, formatTime } from '../lib/time'
@@ -434,8 +434,10 @@ export function MeetupDetailPage() {
     )
       return
     // 마감 뒤(중간 합류) 참여는 되돌릴 수 없어서 한 번 더 묻는다
-    const lateWarn = kind === 'join' && m ? lateJoinConfirm(m) : null
-    if (lateWarn && !window.confirm(lateWarn)) return
+    // 실명이 언제 보이는지 · 마감 뒤 참여는 되돌릴 수 없다는 것을 묻는다
+    const ask = kind === 'join' && m ? joinConfirmMessage(m, seenNameNotice()) : null
+    if (ask && !window.confirm(ask)) return
+    if (kind === 'join') markNameNoticeSeen()
     const count = m?.participantCount ?? 0
     if (
       kind === 'confirm' &&

@@ -231,6 +231,46 @@ export function lateJoinConfirm(m: Pick<MeetupSummary, 'deadlineAt'>, now: Date 
   return '마감이 지난 3교시예요. 참여하면 취소할 수 없어요.\n\n• 못 가게 되면 단톡방에서 직접 알려 주세요\n\n참여할까요?'
 }
 
+const NAME_NOTICE_KEY = 'anam3.nameNotice'
+
+/**
+ * 참여 전 실명 안내 ('나도 콜' 확인 창). 마감 뒤 참여 경고(late)가 있으면 함께 묻는다.
+ * 바로 실명이 보이는 3교시(최소 인원 없음 · 이미 성사)는 매번, 성사 전 3교시는 처음 한 번만. 물을 게 없으면 null
+ */
+export function joinConfirmMessage(
+  m: Pick<MeetupSummary, 'minPeople' | 'status' | 'deadlineAt'>,
+  seenNotice: boolean,
+  now: Date = new Date(),
+): string | null {
+  const late = lateJoinConfirm(m, now)
+  const revealNow = m.minPeople == null || m.status === 'CONFIRMED'
+  const notice = revealNow
+    ? '참여하면 바로 함께하는 원우끼리 실명이 보여요.'
+    : seenNotice
+      ? null
+      : '최소 인원이 모여 성사되면 함께하는 원우끼리 실명이 보여요.\n그 전에는 이름이 가려져요.'
+  if (!notice) return late
+  if (!late) return `${notice}\n\n참여할까요?`
+  return `${notice}\n\n${late}`
+}
+
+/** 성사 전 실명 안내를 본 적 있나 (이 기기) */
+export function seenNameNotice(): boolean {
+  try {
+    return localStorage.getItem(NAME_NOTICE_KEY) === 'seen'
+  } catch {
+    return false
+  }
+}
+
+export function markNameNoticeSeen(): void {
+  try {
+    localStorage.setItem(NAME_NOTICE_KEY, 'seen')
+  } catch {
+    // 저장이 안 되는 브라우저: 다음에 또 묻는다
+  }
+}
+
 /** 내가 참여한 3교시 표시: 모이는 중이면 "참여 중", 모였으면 "참여함", 무산·취소면 붙이지 않는다 */
 export function joinedLabel(status: MeetupStatus): string | null {
   if (isLive(status)) return '참여 중'

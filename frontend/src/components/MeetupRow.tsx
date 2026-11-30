@@ -5,7 +5,7 @@ import type { MeetupSummary } from '../api/types'
 import { useMeetupAction, useMyMeetups } from '../api/queries'
 import { formatDistance } from '../lib/geo'
 import { formatDayLabel, formatRemaining, formatTime } from '../lib/time'
-import { findOverlap, isLive, joinedLabel, lateJoinConfirm, overlapMessage, seatsCaption } from '../lib/meetup'
+import { findOverlap, isLive, joinConfirmMessage, joinedLabel, markNameNoticeSeen, overlapMessage, seatsCaption, seenNameNotice } from '../lib/meetup'
 import { CategoryBadges } from './CategoryBadge'
 import { AudienceBadge } from './CohortBadge'
 import { LineGauge } from './LineGauge'
@@ -32,8 +32,10 @@ export function QuickJoin({ meetup, block = false }: { meetup: MeetupSummary; bl
           toast.show(overlapMessage(clash), 'error')
           return
         }
-        const warn = lateJoinConfirm(meetup)
-        if (warn && !window.confirm(warn)) return
+        // 실명이 언제 보이는지 · 마감 뒤 참여는 되돌릴 수 없다는 것을 묻는다
+        const ask = joinConfirmMessage(meetup, seenNameNotice())
+        if (ask && !window.confirm(ask)) return
+        markNameNoticeSeen()
         action.mutate(
           { id: meetup.id, action: 'join' },
           {

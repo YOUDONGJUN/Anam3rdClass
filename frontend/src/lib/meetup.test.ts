@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  joinConfirmMessage,
   addPurposes,
   weeklyLabel,
   weeklyLabelOf,
@@ -238,5 +239,27 @@ describe('weeklyLabel', () => {
     expect(weeklyLabel('2026-03-08T00:30')).toBe('일요일 00:30')
     expect(weeklyLabelOf('2026-03-05T15:30:00Z')).toBe('금요일 00:30')
     expect(weeklyLabel('')).toBeNull()
+  })
+})
+
+describe('joinConfirmMessage', () => {
+  const now = new Date('2026-12-01T09:00:00Z')
+  const open = { minPeople: 3, status: 'RECRUITING' as const, deadlineAt: '2026-12-01T12:00:00Z' }
+
+  it('성사 전 3교시는 처음 한 번만 실명 안내', () => {
+    expect(joinConfirmMessage(open, false, now)).toContain('성사되면 함께하는 원우끼리 실명이 보여요')
+    expect(joinConfirmMessage(open, true, now)).toBeNull()
+  })
+
+  it('최소 인원 없음 · 이미 성사면 매번 "바로" 안내', () => {
+    expect(joinConfirmMessage({ ...open, minPeople: null }, true, now)).toContain('바로 함께하는 원우끼리 실명')
+    expect(joinConfirmMessage({ ...open, status: 'CONFIRMED' }, true, now)).toContain('바로')
+  })
+
+  it('마감 뒤 참여면 취소할 수 없다는 경고를 함께', () => {
+    const late = { ...open, status: 'CONFIRMED' as const, deadlineAt: '2026-12-01T08:00:00Z' }
+    const msg = joinConfirmMessage(late, true, now) ?? ''
+    expect(msg).toContain('바로')
+    expect(msg).toContain('취소할 수 없어요')
   })
 })

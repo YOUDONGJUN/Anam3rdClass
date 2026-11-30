@@ -125,6 +125,10 @@ public class Meetup {
     @Column(name = "meet_reminded_at")
     private Instant meetRemindedAt;
 
+    /** 10분 전 알림을 보낸 때 (시간이 바뀌면 다시 보낸다) */
+    @Column(name = "soon_reminded_at")
+    private Instant soonRemindedAt;
+
     /** 밤(한국 시간 0~8시)에 열려서 새 3교시 알림을 아침 8시로 미뤘다 */
     @Column(name = "announce_pending", nullable = false)
     private boolean announcePending;
@@ -323,6 +327,7 @@ public class Meetup {
         }
         if (!meetAt.equals(this.meetAt)) {
             this.meetRemindedAt = null;
+            this.soonRemindedAt = null;
         }
         this.meetAt = meetAt;
         this.deadlineAt = deadlineAt;

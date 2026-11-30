@@ -75,6 +75,28 @@ class ReminderApiTest extends ApiTestSupport {
     }
 
     @Test
+    void 성사된_3교시는_모이기_10분_전에도_한_번_더_알린다() throws Exception {
+        String host = signup("godae", "김고대", 61);
+        String anam = signup("anam", "이안암", 61);
+        registerDevice(anam, "anam-phone");
+        long id = createMeetup(host, 2, null, Duration.ofHours(5), Duration.ofHours(3), null);
+        post("/api/meetups/" + id + "/join", anam, null).andExpect(status().isOk());
+        pushes.clear();
+
+        clock.set(T0.plus(Duration.ofMinutes(5 * 60 - 11))); // 모임 11분 전
+        assertThat(notifier.remindSoon()).isZero();
+
+        clock.set(T0.plus(Duration.ofMinutes(5 * 60 - 10))); // 모임 10분 전
+        assertThat(notifier.remindSoon()).isEqualTo(1);
+        PushMessage soon = last("anam-phone");
+        assertThat(soon.type()).isEqualTo(PushType.REMINDER);
+        assertThat(soon.body()).isEqualTo("10분 뒤 3교시예요 · 23:00 · 안암역 앞");
+
+        clock.advance(Duration.ofMinutes(1));
+        assertThat(notifier.remindSoon()).isZero(); // 한 번만
+    }
+
+    @Test
     void 모임_시간을_바꾸면_새_시간_1시간_전에_다시_알린다() throws Exception {
         String host = signup("godae", "김고대", 61);
         String anam = signup("anam", "이안암", 61);

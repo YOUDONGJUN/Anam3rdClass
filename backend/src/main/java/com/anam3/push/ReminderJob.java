@@ -56,6 +56,12 @@ public class ReminderJob {
             errorLog.recordServer(e, "작업: 모임 1시간 전 알림을 찾다가");
         }
         try {
+            notifier.remindSoon();
+        } catch (RuntimeException e) {
+            log.warn("모임 10분 전 알림을 찾다가 문제가 생겼습니다", e);
+            errorLog.recordServer(e, "작업: 모임 10분 전 알림을 찾다가");
+        }
+        try {
             series.rollOver();
         } catch (RuntimeException e) {
             log.warn("정기 3교시 다음 회차를 열다가 문제가 생겼습니다", e);

@@ -24,13 +24,13 @@ public enum PushType {
     SCHOOL,
     /** 자리 나면 알림을 신청한 3교시에 자리가 남 */
     SPOT,
-    /** 참여한 3교시가 성사됐고 모이기 1시간 전 */
+    /** 참여한 3교시가 성사됐고 모이기 1시간 전 · 10분 전 */
     REMINDER,
     /** 정산 요청 · 다시 알리기 · 정산 끝 */
     SETTLE,
     /** 교수·대학원장: 새 신고. 신고한 사람: 내가 한 신고를 처리함 */
     REPORT,
-    /** 내 3교시 톡방의 새 메시지 (알림함에는 쌓지 않는다) */
+    /** 내 3교시 톡방의 새 메시지 (알림함에는 톡방마다 한 줄로 묶는다 · 종 숫자에는 세지 않는다) */
     CHAT,
     /** 함께한 3교시에 새 추억(사진)이 올라옴 */
     MEMORY,
@@ -42,6 +42,17 @@ public enum PushType {
     SERIES,
     /** 참여 전 질문: 연 사람에게 새 질문, 물은 사람에게 답 */
     QUESTION;
+
+    /** 알림함 탭: 3교시 소식 · 톡 · 학교 소식 */
+    public enum Category { MEETUP, CHAT, NEWS }
+
+    public Category category() {
+        return switch (this) {
+            case CHAT -> Category.CHAT;
+            case NOTICE, FEDERATION, SCHOOL, MET, HAND, REPORT -> Category.NEWS;
+            default -> Category.MEETUP;
+        };
+    }
 
     /** "NOTICE,FEDERATION" → 종류 (모르는 이름은 건너뛴다) */
     public static Set<PushType> parseList(String csv) {

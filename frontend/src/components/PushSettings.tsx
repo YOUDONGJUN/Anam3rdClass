@@ -18,7 +18,7 @@ const ITEMS: Array<{ type: PushType; label: string; hint: string; staffHint?: st
   { type: 'JOIN', label: '내 3교시 참여·나감', hint: '내가 연 3교시에 누가 들어오거나 나가면' },
   { type: 'REACHED', label: '성사', hint: '참여한 3교시가 성사되면' },
   { type: 'DEADLINE', label: '모집 마감 30분 전', hint: '참여한 3교시에 아직 인원이 모자라면' },
-  { type: 'REMINDER', label: '모임 1시간 전', hint: '참여한 3교시가 성사됐으면 모이기 1시간 전에' },
+  { type: 'REMINDER', label: '모임 1시간 · 10분 전', hint: '참여한 3교시가 성사됐으면 모이기 1시간 전과 10분 전에' },
   { type: 'CHANGED', label: '시간·장소 변경 · 취소', hint: '참여한 3교시가 바뀌거나 취소되면' },
   { type: 'SPOT', label: '빈자리', hint: '자리 나면 알림을 신청한 3교시에 자리가 나면' },
   { type: 'SETTLE', label: '정산', hint: '정산 요청·다시 알리기, 내가 계산한 정산이 끝나면' },

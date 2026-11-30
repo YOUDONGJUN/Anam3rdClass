@@ -21,8 +21,8 @@ import {
   Repeat,
   type LucideIcon,
 } from 'lucide-react'
-import { useNotifications, useReadAllNotifications, useUnreadNotifications } from '../api/queries'
-import type { PushType } from '../api/types'
+import { useNotifications, useReadAllNotifications, useReadEverything, useUnreadNotifications } from '../api/queries'
+import type { NotificationCategory, PushType } from '../api/types'
 import { EmptyState, ErrorState, Spinner } from '../components/ui'
 import { cardClass } from '../components/styles'
 import { useNow } from '../lib/hooks'
@@ -48,6 +48,35 @@ const ICON: Record<PushType, LucideIcon> = {
   QUESTION: MessageCircleQuestion,
 }
 
+/** 알림 종류 → 탭 (서버 PushType.category 와 같게) */
+const CATEGORY: Record<PushType, NotificationCategory> = {
+  JOIN: 'MEETUP',
+  REACHED: 'MEETUP',
+  DEADLINE: 'MEETUP',
+  REMINDER: 'MEETUP',
+  CHANGED: 'MEETUP',
+  SPOT: 'MEETUP',
+  SETTLE: 'MEETUP',
+  MEMORY: 'MEETUP',
+  SERIES: 'MEETUP',
+  QUESTION: 'MEETUP',
+  CHAT: 'CHAT',
+  SCHOOL: 'NEWS',
+  FEDERATION: 'NEWS',
+  NOTICE: 'NEWS',
+  REPORT: 'NEWS',
+  MET: 'NEWS',
+  HAND: 'NEWS',
+}
+
+type Tab = 'ALL' | NotificationCategory
+const TABS: Array<{ value: Tab; label: string }> = [
+  { value: 'ALL', label: '전체' },
+  { value: 'MEETUP', label: '3교시' },
+  { value: 'CHAT', label: '톡' },
+  { value: 'NEWS', label: '소식' },
+]
+
 /**
  * 알림함: 내 3교시·참여한 3교시 소식. 열면 모두 읽음이 되고(종 숫자가 사라진다),
  * 이번에 처음 본 알림은 보는 동안 강조해 둔다. 한 줄을 누르면 바로 그 화면으로
@@ -55,6 +84,8 @@ const ICON: Record<PushType, LucideIcon> = {
 export function NotificationsPage() {
   const { data, isPending, isError, error, refetch, dataUpdatedAt, isFetching } = useNotifications()
   const { mutate: readAll } = useReadAllNotifications()
+  const readEverything = useReadEverything()
+  const [tab, setTab] = useState<Tab>('ALL')
   const { data: unread = 0 } = useUnreadNotifications(true)
   const now = useNow(60_000)
   const marked = useRef(0)
@@ -74,27 +105,73 @@ export function NotificationsPage() {
     if (unread > 0 && settled && !isFetching) void refetch()
   }, [unread, data, readUpTo, dataUpdatedAt, isFetching, refetch])
 
+  // 열면 3교시 · 소식은 읽음이 되고 톡만 남는다 (톡은 톡방에 들어가거나 모두 읽음)
+  const chatUnread = data?.unreadByCategory?.CHAT ?? 0
+  const items = (data?.items ?? []).filter((n) => tab === 'ALL' || (CATEGORY[n.type] ?? 'MEETUP') === tab)
+
   return (
     <div>
-      <div className="mb-6">
-        <h1 className="text-[28px] leading-tight font-extrabold tracking-[-0.03em] text-ink">알림</h1>
-        <p className="mt-1 text-[15px] text-ink-2">내 3교시와 참여한 3교시 소식이 30일 동안 모여요.</p>
+      <div className="mb-4 flex items-end justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-[28px] leading-tight font-extrabold tracking-[-0.03em] text-ink">알림</h1>
+          <p className="mt-1 text-[15px] text-ink-2">내 3교시 소식과 톡이 30일 동안 모여요.</p>
+        </div>
+        {chatUnread > 0 && (
+          <button
+            type="button"
+            onClick={() => readEverything.mutate()}
+            disabled={readEverything.isPending}
+            className="hit shrink-0 rounded-lg px-2 py-1 text-sm font-bold text-accent-ink disabled:opacity-60"
+          >
+            모두 읽음
+          </button>
+        )}
+      </div>
+
+      <div role="tablist" aria-label="알림 종류" className="mb-4 flex gap-1.5">
+        {TABS.map((t) => {
+          const on = tab === t.value
+          const count = t.value === 'CHAT' ? chatUnread : 0
+          return (
+            <button
+              key={t.value}
+              type="button"
+              role="tab"
+              aria-selected={on}
+              onClick={() => setTab(t.value)}
+              className={`inline-flex h-9 items-center gap-1 rounded-full px-3.5 text-sm font-bold transition-colors ${
+                on ? 'bg-ink text-bg' : 'bg-surface-2 text-ink-2 hover:text-ink'
+              }`}
+            >
+              {t.label}
+              {count > 0 && (
+                <span className="tabular min-w-5 rounded-full bg-accent px-1.5 text-center text-[11px] leading-5 text-on-accent">
+                  {count > 99 ? '99+' : count}
+                </span>
+              )}
+            </button>
+          )
+        })}
       </div>
 
       {isPending ? (
         <Spinner />
       ) : isError ? (
         <ErrorState message={error.message} onRetry={() => refetch()} />
-      ) : data.items.length === 0 ? (
+      ) : items.length === 0 ? (
         <div className={cardClass}>
           <EmptyState
-            title="아직 알림이 없어요"
-            body="내 3교시에 누가 참여하거나, 참여한 3교시가 성사되면 여기 알려 드려요."
+            title={tab === 'CHAT' ? '아직 톡 알림이 없어요' : '아직 알림이 없어요'}
+            body={
+              tab === 'CHAT'
+                ? '참여한 3교시 톡방에 새 메시지가 오면 톡방마다 한 줄로 모여요.'
+                : '내 3교시에 누가 참여하거나, 참여한 3교시가 성사되면 여기 알려 드려요.'
+            }
           />
         </div>
       ) : (
         <ul className={`${cardClass} divide-y divide-line overflow-hidden`}>
-          {data.items.map((n) => {
+          {items.map((n) => {
             const Icon = ICON[n.type] ?? Bell
             const fresh = !n.read
             return (

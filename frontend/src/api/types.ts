@@ -99,6 +99,15 @@ export type PushType =
   /** 참여 전 질문 · 답 */
   | 'QUESTION'
 
+/** 톡방 지도 링크 카드 */
+export interface ChatLinkPreview {
+  url: string
+  site: 'KAKAO' | 'NAVER'
+  title: string | null
+  description: string | null
+  imageUrl: string | null
+}
+
 /** 알림함의 한 줄 (푸시와 같은 내용) */
 export interface NotificationItem {
   id: number
@@ -769,6 +778,8 @@ export interface ChatMessage {
   poll?: ChatPoll | null
   /** 투표를 마감할 수 있다 (만든 원우 · 연 사람) */
   canClosePoll?: boolean
+  /** 지도 링크 카드 (보낸 뒤 잠시 뒤에 붙는다 · 예전 서버는 없다) */
+  link?: ChatLinkPreview | null
 }
 
 export interface ChatPollOption {

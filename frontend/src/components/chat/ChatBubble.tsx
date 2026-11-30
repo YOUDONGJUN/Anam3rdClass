@@ -3,7 +3,7 @@ import { AlertCircle, EyeOff, ImageOff, LoaderCircle, RotateCw } from 'lucide-re
 import { PollCard } from './PollCard'
 import { absoluteUrl } from '../../api/client'
 import type { PendingMessage } from '../../api/chat'
-import type { ChatMessage, ChatQuote, ReactionKind } from '../../api/types'
+import type { ChatLinkPreview, ChatMessage, ChatQuote, ReactionKind } from '../../api/types'
 import { coarsePointer, REACTIONS, replyLabel, splitMentions } from '../../lib/chat'
 import { displayUrl, splitLinks } from '../../lib/linkify'
 import { affiliation } from '../../lib/person'
@@ -125,6 +125,37 @@ function Reactions({
  */
 const MENTION_MINE = 'rounded bg-white/25 px-0.5 font-bold text-on-accent'
 const MENTION_THEIRS = 'font-bold text-accent-ink'
+
+/** 지도 링크 카드 (카톡처럼): 사진 · 이름 · 주소 · 어느 지도인지. 누르면 지도가 열린다 */
+function LinkCard({ link }: { link: ChatLinkPreview }) {
+  const kakao = link.site === 'KAKAO'
+  return (
+    <a
+      href={link.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="block w-60 overflow-hidden rounded-2xl border border-line bg-surface text-left shadow-[0_2px_0_var(--line)]"
+    >
+      {link.imageUrl ? (
+        <img src={link.imageUrl} alt="" loading="lazy" referrerPolicy="no-referrer" className="h-30 w-full bg-surface-2 object-cover" />
+      ) : (
+        <span className="flex h-24 w-full items-center justify-center bg-surface-2 text-4xl" aria-hidden>
+          📍
+        </span>
+      )}
+      <span className="block px-3 pt-2.5 text-[15px] leading-snug font-extrabold break-keep text-ink [overflow-wrap:anywhere]">
+        {link.title ?? (kakao ? '카카오맵' : '네이버지도')}
+      </span>
+      {link.description && (
+        <span className="block px-3 pt-0.5 text-[12.5px] leading-snug text-ink-3 [overflow-wrap:anywhere]">{link.description}</span>
+      )}
+      <span className="flex items-center gap-1.5 px-3 pt-2 pb-2.5 text-[12px] font-bold text-ink-3">
+        <span className={`size-3 rounded-[4px] ${kakao ? 'bg-[#ffcd00]' : 'bg-[#03c75a]'}`} aria-hidden />
+        {kakao ? '카카오맵에서 보기' : '네이버지도에서 보기'}
+      </span>
+    </a>
+  )
+}
 
 /** 글 속 "@이름"을 굵게 (부른 원우), 주소는 누를 수 있는 링크로 */
 function MentionText({ text, names, mine }: { text: string; names: string[]; mine: boolean }) {
@@ -304,6 +335,7 @@ export function ChatBubble({
               </button>
             )
           )}
+          {!muted && m.link && <LinkCard link={m.link} />}
           {!m.body && !muted && !m.sticker && (
             <button type="button" onClick={onMenu} className="sr-only">
               메시지 메뉴

@@ -91,7 +91,8 @@ public class SecurityConfig {
             "default-src 'self'",
             "script-src 'self'",
             "style-src 'self' 'unsafe-inline'",
-            "img-src 'self' data: blob: https://*.r2.cloudflarestorage.com",
+            // 톡방 지도 링크 카드 사진: 카카오맵(kakaocdn) · 네이버지도(pstatic)
+            "img-src 'self' data: blob: https://*.r2.cloudflarestorage.com https://*.kakaocdn.net https://*.pstatic.net",
             "connect-src 'self' https://*.r2.cloudflarestorage.com",
             "font-src 'self' data:",
             "media-src 'self' blob:",

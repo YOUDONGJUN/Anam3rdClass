@@ -125,10 +125,11 @@ export function MeetupRow({
               {meetup.title}
             </Link>
           </h3>
-          <StatusPill meetup={meetup} />
         </div>
 
+        {/* 상태는 제목 아래 줄 맨 앞: 제목 옆에 두면 360px 폭에서 짧은 제목도 두 줄로 꺾인다 */}
         <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-2">
+          <StatusPill meetup={meetup} />
           <AudienceBadge meetup={meetup} />
           {meetup.weekly && (
             <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-surface-2 px-1.5 py-0.5 text-[12px] font-bold text-ink-2">

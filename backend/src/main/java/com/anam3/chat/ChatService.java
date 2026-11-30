@@ -232,8 +232,9 @@ public class ChatService {
                     }
                     List<Long> ms = mentioned.getOrDefault(m.getId(), List.of());
                     List<String> names = ms.stream().filter(people::containsKey)
-                            .map(id -> mapper.personView(people.get(id), viewer, revealed,
-                                    room.meetup().isHostedBy(id), null).name())
+                            .map(id -> mentionName(m.getBody(), people.get(id).getName(),
+                                    mapper.personView(people.get(id), viewer, revealed,
+                                            room.meetup().isHostedBy(id), null).name()))
                             .toList();
                     ChatPolls.PollView poll = pollViews.get(m.getId());
                     boolean canClose = poll != null && !poll.closed() && room.canWrite()
@@ -488,6 +489,21 @@ public class ChatService {
     /** 보낸 뒤: 보낸 사람은 거기까지 읽은 것으로 · 열린 화면에 알리고 · 폰 알림 */
     private MessageView sent(Room room, LoginMember viewer, ChatMessage message, Instant now) {
         return sent(room, viewer, message, now, Set.of());
+    }
+
+    /**
+     * 글 속에 실제로 쓰인 "@이름". 쓴 사람은 그때 보이던 이름(성사 전이면 가린 이름)으로 불렀고,
+     * 보는 사람에게는 실명(나 · 성사 뒤)으로 보일 수 있어 이름이 달라진다 → 글에 있는 쪽을 돌려줘야 화면이 굵게 칠한다
+     */
+    static String mentionName(String body, String realName, String shownName) {
+        if (body != null && body.contains("@" + realName)) {
+            return realName;
+        }
+        String masked = NameMasker.mask(realName);
+        if (body != null && body.contains("@" + masked)) {
+            return masked;
+        }
+        return shownName;
     }
 
     private MessageView sent(Room room, LoginMember viewer, ChatMessage message, Instant now, Set<Long> mentioned) {

@@ -159,3 +159,33 @@ export function mentionQuery(text: string, caret: number): { start: number; quer
 export function mentionRefsIn(body: string, picks: MentionPick[]): number[] {
   return [...new Set(picks.filter((p) => body.includes(`@${p.name}`)).map((p) => p.ref))]
 }
+
+/**
+ * 말풍선 글을 보통 글과 "@이름"(부른 원우)으로 나눈다. 긴 이름부터 맞춘다("@김고" 보다 "@김고대").
+ * 예: ("@김고대 5분 늦어요", ['김고대']) → [{ mention: '@김고대' }, ' 5분 늦어요']
+ */
+export function splitMentions(text: string, names: string[]): Array<string | { mention: string }> {
+  if (names.length === 0) return [text]
+  const tokens = [...new Set(names)].map((n) => `@${n}`).sort((a, b) => b.length - a.length)
+  const parts: Array<string | { mention: string }> = []
+  let rest = text
+  while (rest.length > 0) {
+    let at = -1
+    let hit = ''
+    for (const t of tokens) {
+      const i = rest.indexOf(t)
+      if (i >= 0 && (at < 0 || i < at)) {
+        at = i
+        hit = t
+      }
+    }
+    if (at < 0) {
+      parts.push(rest)
+      break
+    }
+    if (at > 0) parts.push(rest.slice(0, at))
+    parts.push({ mention: hit })
+    rest = rest.slice(at + hit.length)
+  }
+  return parts
+}

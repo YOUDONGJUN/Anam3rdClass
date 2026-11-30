@@ -238,7 +238,7 @@ export function RankingPage() {
           <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
           <span>
             이름은 가려서 보여요 (내 이름만 그대로). 상위 10명과 내 기록만 보여요.{' '}
-            <Link to="/me#ranking" className="font-semibold text-accent-ink underline underline-offset-4">
+            <Link to="/me#ranking" className="hit font-semibold text-accent-ink underline underline-offset-4">
               랭킹에 안 나오게 하기
             </Link>
           </span>

@@ -73,6 +73,14 @@ test('3교시를 열고 묻고 참여해서 톡방에서 부르고 투표한다'
   await expect(input).toHaveValue(/^@\S+ 5분 늦어요$/)
   await guest.page.getByRole('button', { name: '보내기', exact: true }).click()
   await expect(guest.page.getByText('5분 늦어요')).toBeVisible()
+  // 내 말풍선(학교 색 바탕)에서도 "@이름"이 바탕에 묻히지 않는다
+  const mention = guest.page.locator('[data-mention]').first()
+  await expect(mention).toHaveText(/^@\S+$/)
+  const [ink, bubble] = await mention.evaluate((el) => [
+    getComputedStyle(el).color,
+    getComputedStyle(el.closest('button') as Element).backgroundColor,
+  ])
+  expect(ink).not.toBe(bubble)
 
   await page.goto(`${meetupPath}/chat`)
   await expect(page.getByText('5분 늦어요')).toBeVisible()

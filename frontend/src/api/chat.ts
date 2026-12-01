@@ -7,7 +7,7 @@ import { markDeleted, withReaction } from '../lib/chat'
 import { isLiveConnected, subscribeLive } from '../lib/live'
 import { api, ApiError } from './client'
 import { keys } from './queries'
-import type { ChatMessage, ChatPage, ChatQuote, ChatUpdates, ReactionKind } from './types'
+import type { ChatMessage, ChatPage, ChatQuote, ChatUpdates, GeoPoint, ReactionKind } from './types'
 import { uploadPhotos } from './uploads'
 
 /** 같은 번호는 새것으로 바꾸고 번호 순으로 */
@@ -37,6 +37,12 @@ export interface PollDraft {
   question: string
   options: string[]
   multiple: boolean
+}
+
+/** 2차 장소 후보 하나 (위치는 장소 검색에서 골랐을 때만) */
+export interface AfterOptionDraft {
+  label: string
+  location: GeoPoint | null
 }
 
 /** 아직 서버에 닿지 않은 내 메시지 (보내는 중 · 실패) */
@@ -91,7 +97,7 @@ export function useChatRoom(meetupId: number) {
   const apply = useCallback(
     (data: ChatPage) => {
       const { messages: list, reads: readIds, ...rest } = data
-      setPage({ ...rest, pinned: rest.pinned ?? null, canPin: rest.canPin ?? false })
+      setPage({ ...rest, pinned: rest.pinned ?? null, canPin: rest.canPin ?? false, canStartAfter: rest.canStartAfter ?? false })
       setReads(readIds ?? [])
       lastId.current = 0
       setMessages([])
@@ -325,6 +331,44 @@ export function useChatRoom(meetupId: number) {
     [base],
   )
 
+  /** "2차 갈 사람?" 카드 열기 */
+  const startAfter = useCallback(
+    async (options: AfterOptionDraft[]) => {
+      const message = await api<ChatMessage>(`${base}/after`, { method: 'POST', body: { options } })
+      take([message])
+      setPage((p) => (p ? { ...p, canStartAfter: false } : p))
+      void qc.invalidateQueries({ queryKey: keys.chats })
+    },
+    [base, take, qc],
+  )
+
+  /** 2차 카드: "집 갈래요" · 취소 */
+  const passAfter = useCallback(
+    async (messageId: number, pass: boolean) => {
+      try {
+        const fresh = await api<ChatMessage>(`${base}/${messageId}/after-pass`, { method: 'PUT', body: { pass } })
+        setMessages((prev) => prev.map((m) => (m.id === messageId ? fresh : m)))
+      } catch (e) {
+        void refreshMessage(messageId)
+        throw e
+      }
+    },
+    [base, refreshMessage],
+  )
+
+  /** 2차 장소 정하기 (optionId 가 없으면 가장 많이 고른 곳) — 카드를 연 원우 · 연 사람 */
+  const decideAfter = useCallback(
+    async (messageId: number, optionId: number | null) => {
+      const fresh = await api<ChatMessage>(`${base}/${messageId}/after-decide`, {
+        method: 'POST',
+        body: optionId === null ? {} : { optionId },
+      })
+      setMessages((prev) => prev.map((m) => (m.id === messageId ? fresh : m)))
+      void fetchNew()
+    },
+    [base, fetchNew],
+  )
+
   /** 톡방 공지 올리기 · 내리기(null) — 연 사람만 */
   const pin = useCallback(
     async (messageId: number | null) => {
@@ -436,6 +480,11 @@ export function useChatRoom(meetupId: number) {
     createPoll,
     vote,
     closePoll,
+    startAfter,
+    passAfter,
+    decideAfter,
+    /** 새 메시지 바로 받기 (내가 한 일로 서버가 올린 안내 줄 · "2차는 ○○!") */
+    fetchNew,
     markRead,
     setMuted,
   }

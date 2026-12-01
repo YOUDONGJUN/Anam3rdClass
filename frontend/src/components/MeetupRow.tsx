@@ -4,7 +4,7 @@ import { Check, MapPin, Repeat } from 'lucide-react'
 import type { MeetupSummary } from '../api/types'
 import { useMeetupAction, useMyMeetups } from '../api/queries'
 import { formatDistance } from '../lib/geo'
-import { formatDayLabel, formatRemaining, formatTime } from '../lib/time'
+import { formatClock, formatDayLabel, formatRemaining, formatTime } from '../lib/time'
 import { findOverlap, isLive, joinConfirmMessage, joinedLabel, markNameNoticeSeen, overlapMessage, seatsCaption, seenNameNotice } from '../lib/meetup'
 import { CategoryBadges } from './CategoryBadge'
 import { AudienceBadge } from './CohortBadge'
@@ -180,7 +180,10 @@ export function MeetupRow({
           {recruiting && (
             <>
               {'\u00a0· '}
-              <span className="whitespace-nowrap">마감 {formatRemaining(meetup.deadlineAt, now)} 전</span>
+              <span className="whitespace-nowrap">
+                마감 <span className="tabular font-semibold text-ink-2">{formatClock(meetup.deadlineAt, now)}</span> (
+                {formatRemaining(meetup.deadlineAt, now)} 전)
+              </span>
             </>
           )}
           {meetup.audience !== 'ALL' && (

@@ -3,10 +3,13 @@ import { kstInput, loginAs, newUser, watchErrors } from './helpers'
 
 // 핵심 흐름: 3교시 열기(마실 것 꼭 고르기) → 참여 전 질문 · 답 → 참여 → 톡방 @멘션 · 투표 → 손들기
 
-/** "어제 3교시 후기" 창은 늦게 뜰 수 있다 — 뜨면 언제든 닫는다 */
+/** "어제 3교시 후기" 창은 늦게 뜰 수 있다 · 성사되면 이름 공개 창이 뜬다 — 뜨면 언제든 닫는다 */
 async function closeFeedbackWhenShown(page: Page) {
   await page.addLocatorHandler(page.locator('dialog[open][aria-labelledby="feedback-title"]'), async (sheet) => {
     await sheet.getByRole('button', { name: '닫기' }).first().click()
+  })
+  await page.addLocatorHandler(page.locator('dialog[open][aria-labelledby="reveal-title"]'), async (reveal) => {
+    await reveal.getByRole('button', { name: '닫기' }).click()
   })
 }
 

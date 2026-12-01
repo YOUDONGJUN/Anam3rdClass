@@ -226,6 +226,16 @@ function afterMeetupChange(qc: QueryClient, detail: MeetupDetail) {
   qc.invalidateQueries({ queryKey: keys.hands })
 }
 
+/** 1차 장소 바꿔 확정하기 (연 사람 · 대학원장) — 참여자에게 알림 · 톡방에 안내 줄 */
+export function useChangePlace() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, ...body }: { id: number; place: string; location: GeoPoint | null; region: string | null }) =>
+      api<MeetupDetail>(`/api/meetups/${id}/place`, { method: 'PUT', body }),
+    onSuccess: (d) => afterMeetupChange(qc, d),
+  })
+}
+
 export function useCreateMeetup() {
   const qc = useQueryClient()
   return useMutation({

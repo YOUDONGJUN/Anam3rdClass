@@ -2,7 +2,7 @@ import { Link } from 'react-router'
 import { Clock, MapPin } from 'lucide-react'
 import type { MeetupSummary } from '../api/types'
 import { isLive, seatsCaption } from '../lib/meetup'
-import { formatDate, formatDayLabel, formatRemaining, formatTime } from '../lib/time'
+import { formatClock, formatDate, formatDayLabel, formatRemaining, formatTime } from '../lib/time'
 import { CategoryBadges } from './CategoryBadge'
 import { AudienceBadge } from './CohortBadge'
 import { DepartureBoard } from './DepartureBoard'
@@ -38,7 +38,7 @@ export function NextDeparture({ meetup: m, now }: { meetup: MeetupSummary; now: 
           {recruiting && (
             <span className="tabular inline-flex items-center gap-1.5 text-[13px] font-semibold text-ink-2">
               <Clock className="size-3.5" aria-hidden />
-              마감 {formatRemaining(m.deadlineAt, now)} 전
+              마감 {formatClock(m.deadlineAt, now)} ({formatRemaining(m.deadlineAt, now)} 전)
             </span>
           )}
         </div>

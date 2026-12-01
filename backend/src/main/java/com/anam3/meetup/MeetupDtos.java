@@ -156,7 +156,19 @@ public final class MeetupDtos {
             /** 장소의 지역 (예: 서울 성북구). 없으면 null */
             String region,
             /** 정기 3교시(매주)면 다음 회차 · 멈출 수 있는지 (아니면 null) */
-            MeetupSeriesService.SeriesInfo series) {
+            MeetupSeriesService.SeriesInfo series,
+            /** 연 사람이 장소를 바꿔 확정한 때 (처음 장소 그대로면 null) */
+            Instant placeConfirmedAt) {
+    }
+
+    /** 1차 장소 바꿔 확정하기 (톡방에서): 위치·지역은 장소 검색에서 골랐을 때만 */
+    public record PlaceChangeRequest(
+            @NotBlank(message = "장소를 입력해 주세요")
+            @Size(max = 60, message = "장소는 60자까지 쓸 수 있어요")
+            String place,
+            @jakarta.validation.Valid GeoPoint location,
+            @Size(max = 40)
+            String region) {
     }
 
     /** 3교시 열기 화면의 장소 추천. 그 장소를 검색해서 고른 적이 있으면 위치·지역도 (없으면 null) */

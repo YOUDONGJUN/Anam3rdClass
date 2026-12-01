@@ -359,6 +359,10 @@ public class MeetupService {
         } else if (!placeBefore.equals(meetup.getPlace())) {
             meetup.changeLocation(null, null);
         }
+        if (!placeBefore.equals(meetup.getPlace())) {
+            meetup.markPlaceConfirmed(now);
+            chat.placeChanged(meetup, viewer.id());
+        }
         notifier.changed(meetup, viewer.id(), !meetAtBefore.equals(meetup.getMeetAt()),
                 !placeBefore.equals(meetup.getPlace()),
                 !Objects.equals(feeBefore, meetup.getFee()) || prepaidBefore != meetup.isFeePrepaid(),
@@ -371,6 +375,28 @@ public class MeetupService {
             notifier.opened(meetup);
         }
         notifyIfSpotOpened(meetup, fullBefore, now);
+        return detail(viewer, id);
+    }
+
+    /**
+     * 1차 장소 바꿔 확정하기: 톡방에서 이야기하다 장소가 바뀌면 연 사람(·대학원장)이 바로 바꾼다 (모임 전까지).
+     * 참여자에게 "장소가 바뀌었어요" 알림, 톡방에 "장소를 확정했어요: ○○" 안내 줄
+     */
+    public MeetupDetail changePlace(LoginMember viewer, Long id, MeetupDtos.PlaceChangeRequest req) {
+        Meetup meetup = meetups.findByIdForUpdate(id).orElseThrow(MeetupService::notFound);
+        if (!viewer.isOwner() && !meetup.isHostedBy(viewer.id())) {
+            throw ApiException.forbidden("3교시를 연 사람만 장소를 바꿀 수 있어요");
+        }
+        checkOpen(meetup);
+        String place = req.place().strip();
+        ContentFilter.check(place, req.region());
+        if (place.equals(meetup.getPlace()) && Objects.equals(req.location(), meetup.getLocation())) {
+            return detail(viewer, id);
+        }
+        Instant now = clock.instant();
+        meetup.confirmPlace(place, req.location(), blankToNull(req.region()), now);
+        chat.placeChanged(meetup, viewer.id());
+        notifier.changed(meetup, viewer.id(), false, true, false, false);
         return detail(viewer, id);
     }
 

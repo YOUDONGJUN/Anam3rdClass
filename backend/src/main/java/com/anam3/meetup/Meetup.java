@@ -117,6 +117,10 @@ public class Meetup {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    /** 연 사람이 1차 장소를 바꿔 확정한 때 (처음 장소 그대로면 null) */
+    @Column(name = "place_confirmed_at")
+    private Instant placeConfirmedAt;
+
     /** 모집 마감 30분 전 알림을 보낸 시각 (마감을 바꾸면 다시 비운다 → 새 마감 전에 또 알린다) */
     @Column(name = "deadline_reminded_at")
     private Instant deadlineRemindedAt;
@@ -415,6 +419,23 @@ public class Meetup {
     }
 
     /** 장소 위치 바꾸기 (null 이면 지운다: 직접 쓴 장소) */
+    /** 1차 장소를 바꿔 확정한다 (위치는 장소 검색에서 골랐을 때만) */
+    public void confirmPlace(String place, GeoPoint location, String region, Instant now) {
+        this.place = place;
+        changeLocation(location, region);
+        this.placeConfirmedAt = now;
+        this.updatedAt = now;
+    }
+
+    /** 수정 화면에서 장소를 바꿨다 */
+    public void markPlaceConfirmed(Instant now) {
+        this.placeConfirmedAt = now;
+    }
+
+    public Instant getPlaceConfirmedAt() {
+        return placeConfirmedAt;
+    }
+
     public void changeLocation(GeoPoint location, String region) {
         this.lat = location == null ? null : location.lat();
         this.lng = location == null ? null : location.lng();

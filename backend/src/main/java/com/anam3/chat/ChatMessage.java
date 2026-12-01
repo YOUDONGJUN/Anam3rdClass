@@ -87,6 +87,13 @@ public class ChatMessage {
     }
 
     /** 안내 줄: member 가 들어왔다(JOIN) · 나갔다(LEAVE) */
+    /** 장소 확정 안내 줄 (body 에 새 장소) */
+    public static ChatMessage placeNotice(Meetup meetup, Member member, String place, Instant now) {
+        ChatMessage message = new ChatMessage(meetup, member, place, now);
+        message.kind = ChatKind.PLACE;
+        return message;
+    }
+
     public static ChatMessage notice(Meetup meetup, Member member, ChatKind kind, Instant now) {
         ChatMessage message = new ChatMessage(meetup, member, null, now);
         message.kind = kind;

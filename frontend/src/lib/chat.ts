@@ -51,7 +51,29 @@ export function groupMessages(messages: ChatMessage[]): ChatRow[] {
 }
 
 export function noticeText(m: ChatMessage): string {
+  if (m.kind === 'PLACE') return `📍 ${m.mine ? '' : `${m.sender.name}님이 `}장소를 확정했어요: ${m.body ?? ''}`
   return `${m.sender.name}님이 ${m.kind === 'JOIN' ? '들어왔어요' : '나갔어요'}`
+}
+
+/** 글에서 장소 이름으로 가져오는 길이 (넘으면 문장이라고 본다) */
+const PLACE_FROM_TEXT = 25
+
+/**
+ * 이 메시지에서 장소 이름 꺼내기 (연 사람이 "1차 장소로 정하기"를 누를 때 칸에 미리 넣는다):
+ * 지도 링크 카드의 이름 → 2차 카드에서 정한 곳 · 투표 1등 → 짧은 글 첫 줄 (주소 링크는 뺀다).
+ * 긴 글은 장소 이름이 아닐 가능성이 커서 비워 둔다 (칸에서 찾아 고른다)
+ */
+export function placeNameIn(m: ChatMessage): string {
+  if (m.link?.title) return m.link.title.trim().slice(0, 60)
+  if (m.poll) {
+    const decided = m.poll.after?.decidedOptionId
+    const pick =
+      m.poll.options.find((o) => o.id === decided) ??
+      m.poll.options.reduce<(typeof m.poll.options)[number] | null>((best, o) => (o.count > (best?.count ?? 0) ? o : best), null)
+    return pick?.label ?? ''
+  }
+  const line = (m.body ?? '').split('\n').map((l) => l.replace(/https?:\/\/\S+/g, '').trim()).find(Boolean) ?? ''
+  return line.length <= PLACE_FROM_TEXT ? line : ''
 }
 
 /** 톡방 목록·알림에 보일 한 줄 */

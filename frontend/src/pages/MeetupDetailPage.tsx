@@ -54,6 +54,7 @@ import { PurposeTags } from '../components/PurposeTags'
 import { ReportDialog, type ReportTargetInfo } from '../components/ReportDialog'
 import { SettlementCard } from '../components/SettlementCard'
 import { QuestionsCard } from '../components/QuestionsCard'
+import { RevealDialog } from '../components/RevealDialog'
 import { LinkifiedText } from '../components/LinkifiedText'
 import { StatusPill } from '../components/StatusPill'
 import { Button, ErrorState, Spinner } from '../components/ui'
@@ -62,6 +63,7 @@ import { useToast } from '../components/toastContext'
 import { useNow } from '../lib/hooks'
 import { downloadIcs, googleCalendarUrl, type CalendarEvent } from '../lib/calendar'
 import { MAP_PROVIDERS } from '../lib/map'
+import { readRevealSeen, shouldReveal } from '../lib/reveal'
 import { useServiceName } from '../lib/useServiceName'
 import { CATEGORY, findOverlap, headcount, hiddenNamesNote, isLive, joinConfirmMessage, markNameNoticeSeen, seatsCaption, seenNameNotice, seatsToAdd, showsLateJoin, sortCategories, weeklyLabelOf } from '../lib/meetup'
 import { isApp, shareLink } from '../lib/native'
@@ -364,6 +366,9 @@ export function MeetupDetailPage() {
   /** 방금 "지금 인원으로 확정"을 눌렀으면 성사 도장이 쾅 찍힌다 */
   const [justConfirmed, setJustConfirmed] = useState(false)
   const [reporting, setReporting] = useState<ReportTargetInfo | null>(null)
+  /** 이름 공개를 이미 본 3교시 (화면을 연 때 한 번 읽는다 — 보는 중에 성사되면 그 자리에서 보인다) */
+  const [revealSeen] = useState(readRevealSeen)
+  const [revealClosed, setRevealClosed] = useState<number | null>(null)
 
   if (isPending) return <Spinner />
   // 처음 불러오기가 실패했을 때만 (그 뒤 다시 불러오기가 실패해도 보던 내용·쓰던 신고는 그대로)
@@ -556,6 +561,9 @@ export function MeetupDetailPage() {
   const day = formatDayLabel(m.meetAt, now)
   const date = formatDate(m.meetAt)
   const time = formatTime(m.meetAt)
+  const deadlineDay = formatDayLabel(m.deadlineAt, now)
+  const deadlineTime = formatTime(m.deadlineAt)
+  const deadlinePassed = new Date(m.deadlineAt) <= now
 
   return (
     <div className={hasActions ? `${clash ? 'pb-56' : 'pb-40'} lg:pb-0` : 'lg:pb-0'}>
@@ -595,6 +603,14 @@ export function MeetupDetailPage() {
                 <span className="min-w-0 font-semibold [overflow-wrap:anywhere] text-ink">
                   {m.place}
                   {m.region && <span className="ml-1.5 text-[13px] font-medium whitespace-nowrap text-ink-3">{m.region}</span>}
+                  {m.placeConfirmedAt && (
+                    <span
+                      title={`${formatDateTime(m.placeConfirmedAt, now)} 연 사람이 확정`}
+                      className="ml-1.5 inline-flex rounded-md bg-ok-soft px-1.5 py-px align-[1px] text-[12px] font-bold whitespace-nowrap text-ok-ink"
+                    >
+                      장소 확정
+                    </span>
+                  )}
                 </span>
                 <span className="flex gap-1.5">
                   {MAP_PROVIDERS.map((p) => (
@@ -660,11 +676,31 @@ export function MeetupDetailPage() {
             </div>
           </dl>
 
-          <p className="mt-4 mb-1.5 text-xs font-bold text-ink-3">
-            출발 · {day}
-            {day !== date && ` ${date}`}
-          </p>
-          <DepartureBoard time={time} label={`${day} ${time} 출발`} />
+          {/* 출발 시각 · 모집 마감 시각 (모집 중이면 둘 다 판으로) */}
+          <div className="mt-4 flex flex-wrap items-end gap-x-5 gap-y-3">
+            <div>
+              <p className="mb-1.5 text-xs font-bold text-ink-3">
+                출발 · {day}
+                {day !== date && ` ${date}`}
+              </p>
+              <DepartureBoard time={time} label={`${day} ${time} 출발`} />
+            </div>
+            {live && (
+              <div>
+                <p className={`mb-1.5 text-xs font-bold ${deadlinePassed ? 'text-ink-3' : 'text-accent-ink'}`}>
+                  {deadlinePassed ? '모집 마감됨' : '모집 마감'}
+                  {deadlineDay !== day && ` · ${deadlineDay}`}
+                </p>
+                <span className={deadlinePassed ? 'opacity-55' : ''}>
+                  <DepartureBoard
+                    size="sm"
+                    time={deadlineTime}
+                    label={`${deadlineDay} ${deadlineTime} 모집 마감${deadlinePassed ? '됨' : ''}`}
+                  />
+                </span>
+              </div>
+            )}
+          </div>
         </div>
 
         {/* 절취선 */}
@@ -838,6 +874,10 @@ export function MeetupDetailPage() {
           )}
         </aside>
       </div>
+
+      {shouldReveal(m) && !revealSeen.has(m.id) && revealClosed !== m.id && (
+        <RevealDialog m={m} onClose={() => setRevealClosed(m.id)} />
+      )}
 
       {reporting && (
         <ReportDialog

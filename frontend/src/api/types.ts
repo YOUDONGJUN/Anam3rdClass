@@ -279,6 +279,8 @@ export interface MeetupSeries {
 
 export interface MeetupDetail extends MeetupSummary {
   description: string
+  /** 연 사람이 장소를 바꿔 확정한 때 (처음 장소 그대로면 null · 예전 서버는 없다) */
+  placeConfirmedAt?: string | null
   participants: PersonView[]
   revealed: boolean
   openChatUrl: string | null
@@ -751,7 +753,8 @@ export interface ChatPhoto {
 }
 
 /** TEXT: 원우가 보낸 메시지 · JOIN/LEAVE: sender 가 들어왔다/나갔다는 안내 줄 */
-export type ChatKind = 'TEXT' | 'JOIN' | 'LEAVE'
+/** PLACE: 연 사람이 1차 장소를 바꿔 확정했다 (body 에 새 장소) */
+export type ChatKind = 'TEXT' | 'JOIN' | 'LEAVE' | 'PLACE'
 
 export interface ChatMessage {
   id: number
@@ -787,6 +790,15 @@ export interface ChatPollOption {
   label: string
   count: number
   mine: boolean
+  /** 2차 장소 위치 (장소 검색에서 골랐을 때만) */
+  location?: GeoPoint | null
+}
+
+/** 2차 카드: 정한 장소 · "집 갈래요" 수 · 나도 집에 간다 */
+export interface ChatAfter {
+  decidedOptionId: number | null
+  passes: number
+  passed: boolean
 }
 
 /** 톡방 투표. 누가 무엇을 골랐는지는 보이지 않고 수만 보인다 */
@@ -799,6 +811,8 @@ export interface ChatPoll {
   voters: number
   /** 나도 투표했는지 */
   voted: boolean
+  /** "2차 갈 사람?" 카드면 2차 정보 (아니면 null) */
+  after?: ChatAfter | null
 }
 
 /** 다른 메시지를 한 줄로 (답장의 원래 메시지 · 톡방 공지) */
@@ -843,6 +857,10 @@ export interface ChatPage {
   pinned: ChatQuote | null
   /** 공지를 올리고 내릴 수 있다 (연 사람) */
   canPin: boolean
+  /** "2차 갈 사람?" 카드를 열 수 있다 (모인 뒤 8시간 · 아직 카드가 없다) */
+  canStartAfter?: boolean
+  /** 1차 장소를 바꿔 확정할 수 있다 (연 사람 · 대학원장, 모임 전) */
+  canChangePlace?: boolean
 }
 
 export interface ChatUpdates {

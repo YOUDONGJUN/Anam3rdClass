@@ -9,7 +9,7 @@ import { Button, FormError } from '../components/ui'
 // 이용약관 · 개인정보 처리방침. 학생이 비영리로 운영하는 비공식 커뮤니티 기준으로 쓴 초안이다 —
 // 운영자가 읽어 보고 고친다. 고치면 TERMS_UPDATED 를 바꾼다.
 // 모두에게 다시 동의를 받아야 할 만큼 바꿨으면 서버의 Member.CURRENT_TERMS_VERSION 도 1 올린다 (다음 요청부터 동의 화면).
-export const TERMS_UPDATED = '2026년 11월 30일'
+export const TERMS_UPDATED = '2026년 12월 1일'
 
 function Contact() {
   const config = useAuthConfig()
@@ -120,8 +120,23 @@ function TermsBody() {
           <li>심한 욕설 같은 표현은 올릴 때 자동으로 걸러져요.</li>
         </ul>
       </section>
+      <section id="child-safety">
+        <h2>5. 아동 안전</h2>
+        <ul>
+          <li>학교 이메일로 인증한 대학원생(만 18세 이상)만 가입할 수 있어요.</li>
+          <li>
+            아동 성적 학대·착취(CSAE)와 아동 성착취물(CSAM)은 어떤 형태로든 <b className="text-ink">금지해요.</b> 이런 콘텐츠를
+            올리거나 나누는 것, 아동에게 성적인 목적으로 접근하는 것, 이를 돕는 것 모두 해당돼요.
+          </li>
+          <li>발견하거나 신고를 받으면 바로 지우고 경고 없이 영구 정지하며, 대한민국 법에 따라 수사기관과 관계 기관에 신고해요.</li>
+          <li>앱 안에서 3교시, 공지, 톡방 메시지, 사람을 신고할 수 있어요. 아동 안전 문제는 아래 담당자에게 바로 알려도 돼요.</li>
+          <li>
+            아동 안전 담당자는 유동준이에요. <Contact />
+          </li>
+        </ul>
+      </section>
       <section>
-        <h2>5. 모임은 각자의 책임이에요</h2>
+        <h2>6. 모임은 각자의 책임이에요</h2>
         <p>
           서비스는 모일 사람을 찾도록 돕기만 해요. 모임에서 생긴 일은 참여한 사람 각자에게 책임이 있어요. 술은 적당히,
           강요는 금지, 귀가는 안전하게 해 주세요.
@@ -132,14 +147,14 @@ function TermsBody() {
         </p>
       </section>
       <section>
-        <h2>6. 탈퇴 · 바뀌는 내용</h2>
+        <h2>7. 탈퇴 · 바뀌는 내용</h2>
         <ul>
           <li>내 정보 › 탈퇴하기에서 언제든 탈퇴할 수 있어요.</li>
           <li>약관이 바뀌면 공지로 먼저 알려 드려요.</li>
         </ul>
       </section>
       <section>
-        <h2>7. 문의</h2>
+        <h2>8. 문의</h2>
         <p>
           궁금한 점이나 문제가 있으면 <Contact />
         </p>

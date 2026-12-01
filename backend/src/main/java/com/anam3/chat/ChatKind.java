@@ -7,5 +7,7 @@ public enum ChatKind {
     /** "○○님이 들어왔어요" — member 가 참여했다 */
     JOIN,
     /** "○○님이 나갔어요" — member 가 나갔거나 내보내졌다 (내보낸 것은 드러내지 않는다) */
-    LEAVE
+    LEAVE,
+    /** "○○님이 장소를 확정했어요: ○○" — member(연 사람)가 1차 장소를 바꿨다. body 는 새 장소 */
+    PLACE
 }

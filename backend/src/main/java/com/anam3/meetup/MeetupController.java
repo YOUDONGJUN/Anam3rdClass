@@ -63,6 +63,13 @@ public class MeetupController {
         return meetupService.update(me, id, req);
     }
 
+    /** 1차 장소 바꿔 확정하기 (톡방에서): 연 사람 · 대학원장, 모임 전까지 */
+    @PutMapping("/{id}/place")
+    public MeetupDetail changePlace(@AuthenticationPrincipal LoginMember me, @PathVariable Long id,
+            @Valid @RequestBody MeetupDtos.PlaceChangeRequest req) {
+        return meetupService.changePlace(me, id, req);
+    }
+
     @PostMapping("/{id}/cancel")
     public MeetupDetail cancel(@AuthenticationPrincipal LoginMember me, @PathVariable Long id) {
         return meetupService.cancel(me, id);

@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ComponentType } from 'react'
-import { Copy, Flag, Megaphone, Reply, Trash2 } from 'lucide-react'
+import { Copy, Flag, MapPin, Megaphone, Reply, Trash2 } from 'lucide-react'
 import type { ChatMessage, ReactionKind } from '../../api/types'
 import { myReaction, previewOf, REACTIONS } from '../../lib/chat'
 import { formatDateTime } from '../../lib/time'
@@ -47,6 +47,7 @@ export function MessageMenu({
   onPin,
   onDelete,
   onReport,
+  onSetPlace,
 }: {
   m: ChatMessage
   /** 취소된 3교시는 읽기만 (공감 · 답장 · 공지 없음) */
@@ -62,6 +63,8 @@ export function MessageMenu({
   onPin: () => void
   onDelete: () => void
   onReport: () => void
+  /** 연 사람: 이 메시지의 장소를 1차 장소로 정하기 */
+  onSetPlace?: () => void
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   /**
@@ -133,6 +136,7 @@ export function MessageMenu({
       <ul className="border-t border-line py-1">
         {canWrite && <Item icon={Reply} label="답장" onClick={() => choose(onReply)} />}
         {m.body && <Item icon={Copy} label="복사" onClick={() => choose(onCopy)} />}
+        {onSetPlace && <Item icon={MapPin} label="1차 장소로 정하기" onClick={() => choose(onSetPlace)} />}
         {canPin && <Item icon={Megaphone} label={pinnedHere ? '톡방 공지 내리기' : '톡방 공지로 올리기'} onClick={() => choose(onPin)} />}
         {m.mine ? (
           <Item icon={Trash2} label="지우기" danger onClick={() => choose(onDelete)} />

@@ -138,7 +138,8 @@ public class MeetupMapper {
                 leftPeople,
                 m.getLocation(),
                 m.getRegion(),
-                series.info(m, viewer));
+                series.info(m, viewer),
+                m.getPlaceConfirmedAt());
     }
 
     /** 다른 화면(정산)에서 사람을 보여줄 때. 공개 규칙은 3교시와 같다 */

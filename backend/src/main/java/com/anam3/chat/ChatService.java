@@ -77,6 +77,9 @@ public class ChatService {
     private static final Duration NIGHT_BEFORE = Duration.ofHours(3);
     private static final Duration NIGHT_AFTER = Duration.ofHours(6);
     private static final Duration KEEP = Duration.ofDays(PhotoLimits.CHAT_KEEP_DAYS);
+    /** 2차 카드: 성사돼서 모인 3교시가 모임 시간부터 8시간 동안 */
+    static final Duration AFTER_WINDOW = Duration.ofHours(8);
+    static final String AFTER_QUESTION = "2차 갈 사람?";
 
     private final ChatMessageRepository messages;
     private final ChatStateRepository states;
@@ -177,7 +180,8 @@ public class ChatService {
                 m.isFederated(), views(found, room, viewer, now), hasMore, room.canWrite(),
                 state == null ? 0 : state.getLastReadId(), state != null && state.isMuted(),
                 PhotoLimits.CHAT_KEEP_DAYS, photosLeftToday(viewer.id(), now), reads(room, viewer),
-                pinned(room, viewer), room.canWrite() && m.isHostedBy(viewer.id()));
+                pinned(room, viewer), room.canWrite() && m.isHostedBy(viewer.id()), canStartAfter(room, now),
+                (m.isHostedBy(viewer.id()) || viewer.isOwner()) && m.isOpenAt(now));
     }
 
     /** after 다음에 온 메시지 (실시간 알림을 받거나 화면으로 돌아왔을 때) */
@@ -494,6 +498,109 @@ public class ChatService {
         return views(List.of(message), room, viewer, now).getFirst();
     }
 
+    // ---------- 2차 ----------
+
+    /** 2차 카드를 열 수 있는지: 모임 시간이 지났고(여럿이 모인 3교시) 8시간 안 · 아직 카드가 없다 (지웠으면 다시) */
+    private boolean canStartAfter(Room room, Instant now) {
+        Meetup m = room.meetup();
+        if (!room.canWrite() || !m.isGatheredAt(now) || !now.isBefore(m.getMeetAt().plus(AFTER_WINDOW))) {
+            return false;
+        }
+        Long existing = polls.afterMessageOf(m.getId());
+        return existing == null || messages.findById(existing).map(ChatMessage::isDeleted).orElse(true);
+    }
+
+    /** 2차 장소를 찾을 곳: 3교시 장소 (없으면 연 사람 학교 캠퍼스). 함께하는 원우만 */
+    @Transactional(readOnly = true)
+    public com.anam3.common.GeoPoint afterCenter(LoginMember viewer, Long meetupId) {
+        Meetup m = room(viewer, meetupId).meetup();
+        return m.getLocation() != null ? m.getLocation() : m.getSchool().getCampus();
+    }
+
+    /** "2차 갈 사람?" 카드 열기: 함께하는 원우 누구나, 3교시마다 하나 */
+    public MessageView startAfter(LoginMember viewer, Long meetupId, ChatDtos.AfterRequest req) {
+        Room room = room(viewer, meetupId);
+        requireWritable(room);
+        Instant now = clock.instant();
+        if (!canStartAfter(room, now)) {
+            throw polls.afterMessageOf(meetupId) != null
+                    ? ApiException.conflict("AFTER_EXISTS", "이미 2차 카드가 있어요. 톡방에서 골라 주세요")
+                    : ApiException.badRequest("AFTER_NOT_YET", "2차는 모임 시간부터 8시간 동안 열 수 있어요");
+        }
+        if (!sendLimit.tryAcquire(viewer.id().toString(), now)) {
+            throw ApiException.badRequest("TOO_FAST", "너무 빨리 보내고 있어요. 잠시 후 다시 보내 주세요");
+        }
+        Map<String, ChatPolls.PlaceOption> unique = new java.util.LinkedHashMap<>();
+        for (ChatDtos.AfterOption o : req.options()) {
+            String label = o.label().strip();
+            unique.putIfAbsent(label, new ChatPolls.PlaceOption(label, o.location()));
+        }
+        List<ChatPolls.PlaceOption> options = List.copyOf(unique.values());
+        com.anam3.common.ContentFilter.check(AFTER_QUESTION,
+                String.join(" ", options.stream().map(ChatPolls.PlaceOption::label).toList()));
+        ChatMessage message = new ChatMessage(room.meetup(), members.getReferenceById(viewer.id()),
+                "🍻 " + AFTER_QUESTION, now);
+        messages.saveAndFlush(message);
+        polls.startAfter(meetupId, message.getId(), AFTER_QUESTION, options);
+        return sent(room, viewer, message, now);
+    }
+
+    /** "집 갈래요" · 취소 */
+    public MessageView passAfter(LoginMember viewer, Long meetupId, Long messageId, boolean pass) {
+        Room room = room(viewer, meetupId);
+        requireWritable(room);
+        ChatMessage message = afterMessage(meetupId, messageId);
+        if (polls.isClosed(messageId)) {
+            throw ApiException.badRequest("POLL_CLOSED", "2차 장소를 이미 정했어요");
+        }
+        Instant now = clock.instant();
+        if (!reactLimit.tryAcquire(viewer.id().toString(), now)) {
+            throw ApiException.badRequest("TOO_FAST", "너무 빨리 누르고 있어요. 잠시 후 다시 눌러 주세요");
+        }
+        polls.pass(messageId, viewer.id(), pass);
+        live.publish(room.memberIds(), "chat-change", Map.of("meetupId", meetupId, "messageId", messageId));
+        return views(List.of(message), room, viewer, now).getFirst();
+    }
+
+    /**
+     * 2차 장소 정하기: 카드를 연 원우 · 연 사람. optionId 가 없으면 가장 많이 고른 곳.
+     * 카드를 마감하고 "2차는 ○○!" 메시지를 카드에 답장으로 올린다
+     */
+    public MessageView decideAfter(LoginMember viewer, Long meetupId, Long messageId, Long optionId) {
+        Room room = room(viewer, meetupId);
+        requireWritable(room);
+        ChatMessage card = afterMessage(meetupId, messageId);
+        if (!card.isSentBy(viewer.id()) && !room.meetup().isHostedBy(viewer.id())) {
+            throw ApiException.forbidden("2차 카드를 연 원우나 연 사람만 정할 수 있어요");
+        }
+        if (polls.isClosed(messageId)) {
+            throw ApiException.badRequest("POLL_CLOSED", "2차 장소를 이미 정했어요");
+        }
+        Long chosen = polls.winner(messageId, optionId);
+        if (chosen == null) {
+            throw ApiException.badRequest("AFTER_NO_VOTE",
+                    optionId == null ? "아직 아무도 장소를 고르지 않았어요" : "없는 장소예요");
+        }
+        Instant now = clock.instant();
+        polls.decide(messageId, chosen, now);
+        int going = polls.goingCount(messageId);
+        ChatMessage decided = new ChatMessage(room.meetup(), members.getReferenceById(viewer.id()),
+                "🍻 2차는 " + polls.label(chosen) + "!" + (going > 0 ? " " + going + "명 가요" : ""), now);
+        decided.replyTo(messageId);
+        messages.saveAndFlush(decided);
+        live.publish(room.memberIds(), "chat-change", Map.of("meetupId", meetupId, "messageId", messageId));
+        sent(room, viewer, decided, now);
+        return views(List.of(card), room, viewer, now).getFirst();
+    }
+
+    private ChatMessage afterMessage(Long meetupId, Long messageId) {
+        ChatMessage message = messageIn(meetupId, messageId);
+        if (message.isDeleted() || !polls.isAfter(messageId)) {
+            throw ApiException.badRequest("AFTER", "2차 카드를 찾을 수 없어요");
+        }
+        return message;
+    }
+
     /** 이모티콘: 정해진 것만, 글·사진 없이 하나만 */
     private MessageView sendSticker(Room room, LoginMember viewer, String sticker, boolean withOthers, Long replyTo,
             Instant now) {
@@ -609,6 +716,21 @@ public class ChatService {
     public void joined(Meetup meetup, Long memberId) {
         ChatMessage notice = notice(meetup, memberId, ChatKind.JOIN);
         stateOf(meetup, memberId).readUpTo(notice.getId());
+    }
+
+    /**
+     * 1차 장소를 바꿨다 → 톡방에 "○○님이 장소를 확정했어요: ○○". 바꾼 사람은 거기까지 읽은 것으로 친다.
+     * 폰 알림은 3교시 변경 알림(PushNotifier.changed)이 보낸다
+     */
+    public void placeChanged(Meetup meetup, Long actorId) {
+        ChatMessage notice = messages.saveAndFlush(ChatMessage.placeNotice(meetup, members.getReferenceById(actorId),
+                meetup.getPlace(), clock.instant()));
+        if (participations.findMemberIds(meetup.getId()).contains(actorId)) {
+            stateOf(meetup, actorId).readUpTo(notice.getId());
+        }
+        List<Long> people = participations.findMemberIds(meetup.getId());
+        Long meetupId = meetup.getId();
+        afterCommit(() -> live.publish(people, "chat", Map.of("meetupId", meetupId, "messageId", notice.getId())));
     }
 
     /** 나갔거나 내보내졌다 → 톡방에 "○○님이 나갔어요" (내보낸 것은 드러내지 않는다) */
@@ -727,7 +849,7 @@ public class ChatService {
             String senderName = mine ? "나"
                     : mapper.personView(sender, viewer, MeetupMapper.canSeeRealNames(m, viewer, true),
                             m.isHostedBy(sender.getId()), null).name();
-            String preview = last.isNotice() ? noticeText(last.getKind(), senderName)
+            String preview = last.isNotice() ? noticeText(last.getKind(), senderName, last.getBody())
                     : last.isDeleted() ? "지운 메시지예요"
                     : !mine && hidden.contains(sender.getId()) ? "차단한 원우의 메시지예요"
                     : last.getSticker() != null ? ChatStickers.preview(last.getSticker())
@@ -835,8 +957,12 @@ public class ChatService {
                 "톡방 사진은 하루에 " + PhotoLimits.CHAT_PER_DAY + "장까지 보낼 수 있어요");
     }
 
-    static String noticeText(ChatKind kind, String name) {
-        return name + (kind == ChatKind.JOIN ? "님이 들어왔어요" : "님이 나갔어요");
+    static String noticeText(ChatKind kind, String name, String body) {
+        return switch (kind) {
+            case JOIN -> name + "님이 들어왔어요";
+            case PLACE -> "📍 " + name + "님이 장소를 확정했어요: " + body;
+            default -> name + "님이 나갔어요";
+        };
     }
 
     static String shorten(String text, int max) {

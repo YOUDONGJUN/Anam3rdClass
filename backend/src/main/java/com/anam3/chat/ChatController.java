@@ -101,6 +101,27 @@ public class ChatController {
         return chat.closePoll(me, id, messageId);
     }
 
+    /** "2차 갈 사람?" 카드 열기 */
+    @PostMapping("/api/meetups/{id}/chat/after")
+    public MessageView startAfter(@AuthenticationPrincipal LoginMember me, @PathVariable Long id,
+            @Valid @RequestBody ChatDtos.AfterRequest req) {
+        return chat.startAfter(me, id, req);
+    }
+
+    /** "집 갈래요" · 취소 */
+    @PutMapping("/api/meetups/{id}/chat/{messageId}/after-pass")
+    public MessageView passAfter(@AuthenticationPrincipal LoginMember me, @PathVariable Long id,
+            @PathVariable Long messageId, @Valid @RequestBody ChatDtos.PassRequest req) {
+        return chat.passAfter(me, id, messageId, req.pass());
+    }
+
+    /** 2차 장소 정하기: 카드를 연 원우 · 연 사람 */
+    @PostMapping("/api/meetups/{id}/chat/{messageId}/after-decide")
+    public MessageView decideAfter(@AuthenticationPrincipal LoginMember me, @PathVariable Long id,
+            @PathVariable Long messageId, @RequestBody(required = false) ChatDtos.DecideRequest req) {
+        return chat.decideAfter(me, id, messageId, req == null ? null : req.optionId());
+    }
+
     @PutMapping("/api/meetups/{id}/chat/pin")
     public PinResult pin(@AuthenticationPrincipal LoginMember me, @PathVariable Long id,
             @RequestBody PinRequest req) {

@@ -42,6 +42,28 @@ public final class ChatDtos {
             Boolean multiple) {
     }
 
+    /** 2차 장소 후보 하나: 이름 · 위치 (장소 검색에서 골랐을 때만) */
+    public record AfterOption(
+            @jakarta.validation.constraints.NotBlank(message = "빈 장소는 넣을 수 없어요")
+            @Size(max = 40, message = "장소 이름은 40자까지 쓸 수 있어요")
+            String label,
+            @jakarta.validation.Valid com.anam3.common.GeoPoint location) {
+    }
+
+    /** "2차 갈 사람?" 카드 열기: 장소 후보 1~6곳 */
+    public record AfterRequest(
+            @NotNull @Size(min = 1, max = ChatPolls.AFTER_MAX_OPTIONS, message = "장소 후보는 1~6곳으로 골라 주세요")
+            List<@NotNull @jakarta.validation.Valid AfterOption> options) {
+    }
+
+    /** "집 갈래요" (false 면 취소) */
+    public record PassRequest(@NotNull Boolean pass) {
+    }
+
+    /** 2차 장소 정하기 (optionId 가 없으면 가장 많이 고른 곳) */
+    public record DecideRequest(Long optionId) {
+    }
+
     /** 투표하기: 고른 선택지 (비우면 투표 취소) */
     public record VoteRequest(@NotNull @Size(max = ChatPolls.MAX_OPTIONS) List<Long> optionIds) {
     }
@@ -114,11 +136,14 @@ public final class ChatDtos {
      * reads: 나 말고 함께하는 원우들이 각자 어디까지 읽었는지 (마지막으로 읽은 메시지 번호, 누구인지는 없다).
      * 화면이 메시지마다 "안 읽은 사람 수"를 센다. 들어온 사람은 들어온 순간까지 읽은 것으로 친다
      * pinned: 톡방 공지 (없으면 null) · canPin: 공지를 올리고 내릴 수 있다 (연 사람)
+     * canStartAfter: "2차 갈 사람?" 카드를 열 수 있다 (모인 뒤 8시간 · 아직 카드가 없다)
+     * canChangePlace: 1차 장소를 바꿔 확정할 수 있다 (연 사람 · 대학원장, 모임 전)
      */
     public record ChatPage(Long meetupId, String title, MeetupStatus status, Instant meetAt, int people,
             boolean federated,
             List<MessageView> messages, boolean hasMore, boolean canWrite, long lastReadId, boolean muted,
-            int photoKeepDays, int photosLeftToday, List<Long> reads, QuoteView pinned, boolean canPin) {
+            int photoKeepDays, int photosLeftToday, List<Long> reads, QuoteView pinned, boolean canPin,
+            boolean canStartAfter, boolean canChangePlace) {
     }
 
     /** 새로 온 메시지만 (after 이후) + 지금 읽은 자리 + 지금 톡방 공지 */

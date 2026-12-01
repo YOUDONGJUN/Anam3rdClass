@@ -1,9 +1,10 @@
 import { useRef, type MouseEvent, type PointerEvent } from 'react'
-import { AlertCircle, EyeOff, ImageOff, LoaderCircle, RotateCw } from 'lucide-react'
+import { AlertCircle, EyeOff, ImageOff, LoaderCircle, MapPin, RotateCw } from 'lucide-react'
+import { AfterCard } from './AfterCard'
 import { PollCard } from './PollCard'
 import { absoluteUrl } from '../../api/client'
 import type { PendingMessage } from '../../api/chat'
-import type { ChatLinkPreview, ChatMessage, ChatQuote, ReactionKind } from '../../api/types'
+import type { ChatLinkPreview, ChatMessage, ChatQuote, GeoPoint, ReactionKind } from '../../api/types'
 import { coarsePointer, REACTIONS, replyLabel, splitMentions } from '../../lib/chat'
 import { displayUrl, splitLinks } from '../../lib/linkify'
 import { affiliation } from '../../lib/person'
@@ -207,6 +208,10 @@ export function ChatBubble({
   onReact,
   onVote,
   onClosePoll,
+  afterOrigin = null,
+  onPassAfter,
+  onDecideAfter,
+  onSetPlace,
 }: {
   m: ChatMessage
   /** 연합 3교시: 학교 배지 + 학과 · 같은 학교 3교시: 기수 · 학과 */
@@ -226,6 +231,12 @@ export function ChatBubble({
   /** 투표 메시지: 고르기 · 마감 */
   onVote?: (optionIds: number[]) => void
   onClosePoll?: () => void
+  /** 2차 카드: 1차 장소 (거리) · 집 갈래요 · 정하기 */
+  afterOrigin?: GeoPoint | null
+  onPassAfter?: (pass: boolean) => void
+  onDecideAfter?: () => void
+  /** 연 사람: 지도 링크 카드의 장소를 1차 장소로 정하기 */
+  onSetPlace?: () => void
 }) {
   const visible = m.photos.filter((p) => !p.expired)
   const muted = m.deleted || m.hidden
@@ -253,7 +264,12 @@ export function ChatBubble({
           <span className="shrink-0 text-ink-3">{affiliation(m.sender.cohortLabel, m.sender.departmentLabel)}</span>
         </p>
       )}
-      <div className={`flex max-w-[85%] items-end gap-1.5 sm:max-w-[70%] ${m.mine ? 'flex-row-reverse' : ''}`}>
+      {/* 2차 카드는 장소 이름이 길어서 조금 더 넓게 */}
+      <div
+        className={`flex items-end gap-1.5 sm:max-w-[70%] ${m.poll?.after && !muted ? 'max-w-[94%]' : 'max-w-[85%]'} ${
+          m.mine ? 'flex-row-reverse' : ''
+        }`}
+      >
         <div
           {...press}
           className={`flex min-w-0 flex-col gap-1 rounded-2xl transition-shadow select-none [-webkit-touch-callout:none] ${
@@ -304,7 +320,18 @@ export function ChatBubble({
               <img src={sticker.src} alt="" width={128} height={128} draggable={false} className="size-32 select-none" />
             </button>
           )}
-          {!muted && m.poll ? (
+          {!muted && m.poll?.after ? (
+            <AfterCard
+              poll={m.poll}
+              mine={m.mine}
+              canVote={canReact}
+              canDecide={m.canClosePoll === true}
+              origin={afterOrigin}
+              onVote={(ids) => onVote?.(ids)}
+              onPass={(pass) => onPassAfter?.(pass)}
+              onDecide={() => onDecideAfter?.()}
+            />
+          ) : !muted && m.poll ? (
             <PollCard
               poll={m.poll}
               mine={m.mine}
@@ -336,6 +363,16 @@ export function ChatBubble({
             )
           )}
           {!muted && m.link && <LinkCard link={m.link} />}
+          {!muted && m.link?.title && onSetPlace && (
+            <button
+              type="button"
+              onClick={onSetPlace}
+              className="inline-flex h-9 items-center gap-1 rounded-full border border-accent/50 bg-surface px-3 text-[13px] font-bold text-accent-ink hover:bg-accent/10"
+            >
+              <MapPin className="size-3.5" aria-hidden />
+              1차 장소로 정하기
+            </button>
+          )}
           {!m.body && !muted && !m.sticker && (
             <button type="button" onClick={onMenu} className="sr-only">
               메시지 메뉴

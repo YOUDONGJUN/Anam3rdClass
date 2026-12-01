@@ -68,6 +68,11 @@ export function formatDayLabel(iso: string | Date, now: Date = new Date()): stri
   return formatDate(iso)
 }
 
+/** 모집 마감 시각: 오늘이면 "18:30", 아니면 "내일 18:30" · "11월 26일 (수) 18:30" */
+export function formatClock(iso: string | Date, now: Date = new Date()): string {
+  return dayDiff(new Date(iso), now) === 0 ? formatTime(iso) : formatDateTime(iso, now)
+}
+
 /** "오늘 22:00" / "11월 26일 (수) 22:00" */
 export function formatDateTime(iso: string | Date, now: Date = new Date()): string {
   return `${formatDayLabel(iso, now)} ${formatTime(iso)}`

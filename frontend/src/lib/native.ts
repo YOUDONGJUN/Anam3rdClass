@@ -4,6 +4,7 @@
 import { Capacitor, registerPlugin, SystemBars, SystemBarsStyle, SystemBarType } from '@capacitor/core'
 import { App } from '@capacitor/app'
 import { Directory, Filesystem } from '@capacitor/filesystem'
+import { Haptics, NotificationType } from '@capacitor/haptics'
 import { Keyboard } from '@capacitor/keyboard'
 import { PushNotifications } from '@capacitor/push-notifications'
 import { Share } from '@capacitor/share'
@@ -50,6 +51,26 @@ let infoRequest: Promise<AppInfo | null> | null = null
  * 아이폰 앱 키보드 위 ∧ ∨ 완료 막대. 톡방에서만 숨긴다 — 다른 화면(가입 · 3교시 만들기 …)에서는 "완료"가 키보드를 내리는 단추라 그대로 둔다.
  * 예전 앱(v1.2.0 이하)은 이 기능이 없어 그대로 보인다
  */
+/**
+ * 축하 진동 (성사 순간 이름 공개). 앱: 진동 플러그인 — 이 플러그인이 없는 예전 앱은 건너뛴다.
+ * 웹: 진동을 지원하는 브라우저(안드로이드)만. 아이폰 웹은 진동이 없다
+ */
+export async function celebrateHaptic(): Promise<void> {
+  try {
+    if (isApp && Capacitor.isPluginAvailable('Haptics')) {
+      await Haptics.notification({ type: NotificationType.Success })
+      return
+    }
+  } catch {
+    // 진동을 못 쓰는 기기
+  }
+  try {
+    if (!isApp && typeof navigator.vibrate === 'function') navigator.vibrate([40, 70, 40])
+  } catch {
+    // 진동을 막아 둔 브라우저
+  }
+}
+
 export function setKeyboardBar(visible: boolean) {
   if (Capacitor.getPlatform() !== 'ios') return
   void Keyboard.setAccessoryBarVisible({ isVisible: visible }).catch(() => {})

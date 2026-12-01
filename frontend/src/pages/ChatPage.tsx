@@ -9,6 +9,7 @@ import {
   ChevronUp,
   AtSign,
   ChartColumn,
+  Beer,
   ImagePlus,
   Info,
   Keyboard,
@@ -20,8 +21,10 @@ import {
 import { ApiError } from '../api/client'
 import { useChatRoom } from '../api/chat'
 import { useMeetup, useMeetupMemories } from '../api/queries'
+import { AfterSheet } from '../components/chat/AfterSheet'
+import { PlaceSheet } from '../components/chat/PlaceSheet'
 import { PollSheet } from '../components/chat/PollSheet'
-import { mentionQuery, mentionRefsIn, type MentionPick } from '../lib/chat'
+import { mentionQuery, mentionRefsIn, placeNameIn, type MentionPick } from '../lib/chat'
 import type { ChatMessage, ChatQuote, ReactionKind } from '../api/types'
 import { ChatBubble, PendingBubble } from '../components/chat/ChatBubble'
 import { MessageMenu } from '../components/chat/MessageMenu'
@@ -171,6 +174,9 @@ export function ChatPage() {
     createPoll,
     vote,
     closePoll,
+    startAfter,
+    passAfter,
+    decideAfter,
     markRead,
     setMuted,
   } = room
@@ -182,6 +188,11 @@ export function ChatPage() {
   const [mentionAt, setMentionAt] = useState<{ start: number; query: string } | null>(null)
   const [mentionPicks, setPickedMentions] = useState<MentionPick[]>([])
   const [pollOpen, setPollOpen] = useState(false)
+  /** 2차 카드 열기 창 · 위 띠를 접었는지 (이 화면에서만) */
+  const [afterOpen, setAfterOpen] = useState(false)
+  const [afterBarClosed, setAfterBarClosed] = useState(false)
+  /** 1차 장소 바꾸기 창 (메시지에서 꺼낸 장소 이름을 미리 넣는다). null 이면 닫힘 */
+  const [placeFrom, setPlaceFrom] = useState<string | null>(null)
   const viewport = useVisualViewport()
   const canGoBack = (window.history.state?.idx ?? 0) > 0
 
@@ -392,6 +403,24 @@ export function ChatPage() {
   const showPin = pinned !== null && folded !== pinned.id
   // 폰 키보드가 올라와 있으면 아래 여백(홈 표시줄 자리)이 필요 없다 — 입력창이 키보드에 바로 붙게
   const keyboardUp = coarsePointer && typing
+  /** 모인 뒤 "2차 갈 사람?" 띠: 아직 아무도 2차 카드를 안 열었을 때 (다른 원우가 방금 열었으면 숨긴다) */
+  const showAfterBar =
+    canWrite && page?.canStartAfter === true && !afterBarClosed && !messages.some((m) => m.poll?.after && !m.deleted)
+  const afterOrigin = detail.data?.location ?? null
+  /** 연 사람: 톡방에서 이야기한 장소를 1차 장소로 확정 */
+  const canChangePlace = canWrite && page?.canChangePlace === true
+
+  /** 2차 정하기: 가장 많이 고른 곳 (같으면 먼저 올린 곳) — 서버와 같은 기준으로 먼저 묻는다 */
+  function decide(m: ChatMessage) {
+    const options = m.poll?.options ?? []
+    const top = options.reduce<(typeof options)[number] | null>((best, o) => (o.count > (best?.count ?? 0) ? o : best), null)
+    if (!top) {
+      toast.show('아직 아무도 장소를 고르지 않았어요', 'error')
+      return
+    }
+    if (!window.confirm(`2차를 '${top.label}'(${top.count}명)로 정할까요?\n\n• 더는 고를 수 없어요\n• 톡방에 "2차는 ${top.label}!"이 올라가요`)) return
+    void decideAfter(m.id, top.id).catch(failToast)
+  }
 
   /**
    * 못 보낸 메시지는 말풍선 옆 ! 와 "다시 보내기"로 알린다 (카톡처럼).
@@ -715,6 +744,29 @@ export function ChatPage() {
         </div>
       )}
 
+      {/* 모인 뒤: 2차 갈 사람? */}
+      {showAfterBar && (
+        <div className="flex shrink-0 items-center gap-2 border-b border-line bg-accent/10 py-1.5 pr-1 pl-3">
+          <Beer className="size-4 shrink-0 text-accent-ink" aria-hidden />
+          <p className="min-w-0 flex-1 truncate text-[14px] font-semibold text-ink">2차 갈 사람 모아 볼까요?</p>
+          <button
+            type="button"
+            onClick={() => setAfterOpen(true)}
+            className="h-9 shrink-0 rounded-full bg-accent px-3.5 text-[14px] font-bold text-on-accent"
+          >
+            2차?
+          </button>
+          <button
+            type="button"
+            onClick={() => setAfterBarClosed(true)}
+            aria-label="2차 띠 접기"
+            className="flex size-11 shrink-0 items-center justify-center rounded-lg text-ink-3 hover:bg-surface-2 hover:text-ink"
+          >
+            <X className="size-4" aria-hidden />
+          </button>
+        </div>
+      )}
+
       {/* 메시지 */}
       <div
         ref={listRef}
@@ -745,6 +797,12 @@ export function ChatPage() {
                 사진은 올린 날부터 {page.photoKeepDays}일 동안 보관돼요. 남기고 싶은 사진은 추억에 올려 주세요.
                 <br />
                 @를 쓰면 원우를 부를 수 있고, 아래 막대 단추로 투표를 올려요.
+                {canChangePlace && (
+                  <>
+                    <br />
+                    장소가 바뀌면 그 장소가 담긴 메시지를 길게 눌러 1차 장소로 확정해요.
+                  </>
+                )}
               </p>
             )}
             {messages.length === 0 && pending.length === 0 && (
@@ -766,7 +824,11 @@ export function ChatPage() {
                 )}
                 {isNotice(m) ? (
                   <p className="my-3 flex justify-center" data-mid={m.id}>
-                    <span className="max-w-[85%] rounded-full bg-surface-2 px-3 py-1 text-center text-[12px] text-ink-3 [word-break:keep-all]">
+                    <span
+                      className={`max-w-[85%] rounded-full px-3 py-1 text-center text-[12px] [overflow-wrap:anywhere] [word-break:keep-all] ${
+                        m.kind === 'PLACE' ? 'bg-accent/12 font-bold text-accent-ink' : 'bg-surface-2 text-ink-3'
+                      }`}
+                    >
                       {noticeText(m)}
                     </span>
                   </p>
@@ -787,6 +849,10 @@ export function ChatPage() {
                     onReact={(reaction) => reactTo(m, reaction)}
                     onVote={(ids) => void vote(m.id, ids).catch(failToast)}
                     onClosePoll={() => void closePoll(m.id).catch(failToast)}
+                    afterOrigin={afterOrigin}
+                    onPassAfter={(pass) => void passAfter(m.id, pass).catch(failToast)}
+                    onDecideAfter={() => decide(m)}
+                    onSetPlace={canChangePlace ? () => setPlaceFrom(placeNameIn(m)) : undefined}
                   />
                 )}
               </div>
@@ -953,7 +1019,8 @@ export function ChatPage() {
                   }}
                   onBlur={() => setTyping(false)}
                   rows={1}
-                  placeholder={replyTo ? '답장 보내기' : '메시지 보내기'}
+                  // 좁은 폰에서도 한 줄에 들어가게 짧게 (길면 두 줄로 꺾여 입력창이 높아진다)
+                  placeholder={replyTo ? '답장 쓰기' : '메시지'}
                   aria-label="메시지"
                   enterKeyHint={coarsePointer ? 'enter' : 'send'}
                   className="max-h-33 min-h-[42px] min-w-0 flex-1 resize-none bg-transparent py-2.5 pr-1 pl-4 text-base leading-snug text-ink focus:outline-none"
@@ -986,6 +1053,9 @@ export function ChatPage() {
           </div>
           {panel && <StickerPanel selected={sticker} recent={recent} onPick={pickSticker} />}
           {pollOpen && <PollSheet onClose={() => setPollOpen(false)} onCreate={createPoll} />}
+          {afterOpen && (
+            <AfterSheet meetupId={id} origin={afterOrigin} onClose={() => setAfterOpen(false)} onCreate={startAfter} />
+          )}
         </>
       )}
 
@@ -1002,6 +1072,22 @@ export function ChatPage() {
           onPin={() => void setPin(pinned?.id === menuFor.id ? null : menuFor.id)}
           onDelete={() => void deleteMessage(menuFor)}
           onReport={() => reportMessage(menuFor)}
+          onSetPlace={
+            canChangePlace && !menuFor.deleted && !menuFor.hidden ? () => setPlaceFrom(placeNameIn(menuFor)) : undefined
+          }
+        />
+      )}
+      {placeFrom !== null && detail.data && (
+        <PlaceSheet
+          meetupId={id}
+          current={detail.data.place}
+          initial={placeFrom}
+          onClose={() => setPlaceFrom(null)}
+          onDone={(place) => {
+            setPlaceFrom(null)
+            void room.fetchNew()
+            toast.show(`장소를 확정했어요: ${place} · 원우들에게 알렸어요`, 'ok')
+          }}
         />
       )}
       {viewer && (

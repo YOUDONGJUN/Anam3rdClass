@@ -26,6 +26,12 @@ export function formatDistance(meters: number): string {
   return `${Math.round(meters / 1000)}km`
 }
 
+/** 기준점에서 가까운 순 (기준점을 모르면 받은 순서 그대로) */
+export function nearestFirst<T extends { location: GeoPoint }>(items: T[], origin: GeoPoint | null): T[] {
+  if (!origin) return items
+  return [...items].sort((a, b) => distanceMeters(origin, a.location) - distanceMeters(origin, b.location))
+}
+
 export type GeoStatus = 'idle' | 'locating' | 'ok' | 'denied' | 'unavailable'
 
 export interface MyLocation {

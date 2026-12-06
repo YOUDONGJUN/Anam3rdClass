@@ -22,6 +22,8 @@ services:
         sync: false
       - key: KAKAO_CLIENT_SECRET # 같은 화면의 클라이언트 시크릿
         sync: false
+      - key: KAKAO_JS_KEY # 같은 화면의 JavaScript 키 — 웹의 "카카오톡으로 보내기" (JavaScript SDK 도메인 · 웹 도메인 등록)
+        sync: false
       - key: SPRING_MAIL_HOST # 예: smtp.gmail.com
         sync: false
       - key: SPRING_MAIL_PORT # 예: 587

@@ -13,6 +13,7 @@ app:
     email: help@example.com
   kakao:
     app-id: "4242"
+    js-key: test-js-key
   push:
     # 마감 알림은 테스트가 직접 부른다 (1분마다 돌면 다른 테스트에 끼어든다)
     reminders: false

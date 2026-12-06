@@ -24,9 +24,10 @@ public final class AuthDtos {
     public static final String PASSWORD_MESSAGE = "비밀번호는 영문과 숫자를 섞어 8자 이상으로 정해 주세요";
 
     /**
-     * 화면이 카카오 로그인 창을 열 때 필요한 값. supportEmail 은 약관·문의 화면에 보이는 연락처 (없으면 null)
+     * 화면이 카카오 로그인 창을 열 때 필요한 값. supportEmail 은 약관·문의 화면에 보이는 연락처 (없으면 null).
+     * kakaoJsKey: 웹의 "카카오톡으로 보내기"(카카오 JavaScript 키, 없으면 null — 그 버튼을 숨긴다)
      */
-    public record AuthConfig(String kakaoClientId, boolean devLogin, String supportEmail) {
+    public record AuthConfig(String kakaoClientId, boolean devLogin, String supportEmail, String kakaoJsKey) {
     }
 
     /** 앱(안드로이드)이 카카오톡으로 로그인해서 받은 카카오 액세스 토큰 */

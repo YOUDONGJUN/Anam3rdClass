@@ -81,6 +81,9 @@ class ErrorLogApiTest extends ApiTestSupport {
         get("/api/health", null)
                 .andExpect(header().string("Content-Security-Policy", containsString("script-src 'self'")))
                 .andExpect(header().string("Content-Security-Policy", containsString("frame-ancestors 'self'")))
+                // 카카오톡 공유: 스크립트는 여전히 우리 서버 것만, 연결 · 양식만 카카오 두 곳
+                .andExpect(header().string("Content-Security-Policy", containsString("form-action 'self' https://sharer.kakao.com;")))
+                .andExpect(header().string("Content-Security-Policy", containsString("https://kapi.kakao.com")))
                 .andExpect(header().string("Permissions-Policy", containsString("camera=()")))
                 .andExpect(header().string("Referrer-Policy", "strict-origin-when-cross-origin"))
                 .andExpect(header().string("X-Content-Type-Options", "nosniff"));

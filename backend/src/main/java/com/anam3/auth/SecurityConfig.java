@@ -83,8 +83,11 @@ public class SecurityConfig {
     }
 
     /**
-     * 화면을 지키는 머리글. 스크립트는 우리 서버 것만 (끼어든 스크립트가 로그인 토큰을 빼 가지 못하게),
-     * 연결·사진은 우리 서버와 사진 저장소(R2)만. 링크로 여는 외부 페이지(카카오·지도·송금)는 이동이라 상관없다.
+     * 화면을 지키는 머리글. 스크립트는 우리 서버 것만 (끼어든 스크립트가 로그인 토큰을 빼 가지 못하게 —
+     * 카카오톡 공유 SDK 도 우리 서버(public/vendor)에 두고 쓴다), 연결·사진은 우리 서버와 사진 저장소(R2)만.
+     * 링크로 여는 외부 페이지(카카오·지도·송금)는 이동이라 상관없다.
+     * 카카오톡 공유만 두 곳을 더 연다: 폰에서 보낼 내용을 카카오에 확인받는 연결(kapi.kakao.com),
+     * PC 에서 카카오 공유 창으로 보내는 양식(sharer.kakao.com)
      * 안드로이드 앱은 Capacitor 가 화면을 대신 받아 오면서 이 머리글을 쓰지 않는다 (앱이 넣는 스크립트가 막히지 않는다)
      */
     static final String CONTENT_SECURITY_POLICY = String.join("; ",
@@ -93,7 +96,7 @@ public class SecurityConfig {
             "style-src 'self' 'unsafe-inline'",
             // 톡방 지도 링크 카드 사진: 카카오맵(kakaocdn) · 네이버지도(pstatic)
             "img-src 'self' data: blob: https://*.r2.cloudflarestorage.com https://*.kakaocdn.net https://*.pstatic.net",
-            "connect-src 'self' https://*.r2.cloudflarestorage.com",
+            "connect-src 'self' https://*.r2.cloudflarestorage.com https://kapi.kakao.com",
             "font-src 'self' data:",
             "media-src 'self' blob:",
             "worker-src 'self'",
@@ -101,7 +104,7 @@ public class SecurityConfig {
             "frame-src 'self'",
             "object-src 'none'",
             "base-uri 'self'",
-            "form-action 'self'",
+            "form-action 'self' https://sharer.kakao.com",
             "frame-ancestors 'self'");
 
     static void writeSecurityHeaders(jakarta.servlet.http.HttpServletRequest req, HttpServletResponse res) {

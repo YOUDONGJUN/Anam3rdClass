@@ -174,7 +174,7 @@ public class AuthService {
 
     @Transactional(readOnly = true)
     public AuthConfig config() {
-        return new AuthConfig(kakao.clientId(), env.matchesProfiles("local"), props.supportEmail());
+        return new AuthConfig(kakao.clientId(), env.matchesProfiles("local"), props.supportEmail(), props.kakaoJsKey());
     }
 
     // ---------------- 1. 카카오 로그인 ----------------

@@ -383,7 +383,8 @@ class AuthApiTest extends ApiTestSupport {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.kakaoClientId").value("test-kakao-key"))
                 .andExpect(jsonPath("$.devLogin").value(false))
-                .andExpect(jsonPath("$.supportEmail").value("help@example.com"));
+                .andExpect(jsonPath("$.supportEmail").value("help@example.com"))
+                .andExpect(jsonPath("$.kakaoJsKey").value("test-js-key"));
     }
 
     @Test

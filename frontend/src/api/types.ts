@@ -171,6 +171,8 @@ export interface AuthConfig {
   devLogin: boolean
   /** 문의 이메일 (약관·내 정보 화면). 없으면 null */
   supportEmail: string | null
+  /** 카카오 JavaScript 키 (공개값, 등록한 도메인에서만 동작) — 웹의 "카카오톡으로 보내기". 없으면 그 버튼을 숨긴다 */
+  kakaoJsKey: string | null
 }
 
 export interface AuthResponse {

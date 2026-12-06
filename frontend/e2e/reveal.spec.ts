@@ -93,7 +93,8 @@ test('성사되면 이름이 한 장씩 공개되고, 연 사람은 톡방에서
   await expect(guest.page.getByText('김고대님이 장소를 확정했어요: E2E 새 포차')).toBeVisible()
   await guest.page.goto(`/meetups/${id}`)
   await expect(guest.page.getByRole('heading', { level: 1 })).toBeVisible()
-  await expect(guest.page.locator('dd', { hasText: 'E2E 새 포차' }).first()).toBeVisible()
+  // 승차권의 장소 카드에 새 장소 이름
+  await expect(guest.page.locator('header').getByText('E2E 새 포차').first()).toBeVisible()
   await expect(guest.page.getByText('장소 확정', { exact: true })).toBeVisible()
 
   expect(errors, '화면 오류 · CSP 차단').toEqual([])

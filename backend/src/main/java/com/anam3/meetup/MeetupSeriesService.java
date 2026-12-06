@@ -181,6 +181,7 @@ public class MeetupSeriesService {
                 meetAt, deadlineAt, template.getMinPeople(), template.getMaxPeople(), template.getOpenChatUrl(), now));
         next.applyOptions(template.isLateJoin(), template.getFee(), template.isFeePrepaid());
         next.changeLocation(template.getLocation(), template.getRegion());
+        next.changePlaceUrl(template.getPlaceUrl());
         next.joinSeries(seriesId);
         participations.save(new Participation(next, host, now));
         notifier.opened(next);

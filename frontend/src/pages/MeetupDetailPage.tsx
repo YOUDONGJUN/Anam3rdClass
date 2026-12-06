@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import {
-  ArrowUpRight,
   Bell,
   BellOff,
   CalendarPlus,
   CheckCheck,
   ChevronLeft,
+  Clock3,
   Copy,
   Crown,
   Ellipsis,
@@ -16,7 +16,6 @@ import {
   Hash,
   Info,
   Lock,
-  MapPin,
   MessageCircle,
   MessagesSquare,
   PartyPopper,
@@ -47,7 +46,6 @@ import { FeedbackCard } from '../components/FeedbackCard'
 import { MeetupMemoriesCard } from '../components/MeetupMemoriesCard'
 import { MeetupOptionTags } from '../components/MeetupOptionTags'
 import { OverlapNote } from '../components/OverlapNote'
-import { AudienceBadge } from '../components/CohortBadge'
 import { ParticipantRoute } from '../components/LineGauge'
 import { PersonName } from '../components/PersonName'
 import { PurposeTags } from '../components/PurposeTags'
@@ -63,14 +61,14 @@ import { buttonClass, cardClass } from '../components/styles'
 import { useToast } from '../components/toastContext'
 import { useNow } from '../lib/hooks'
 import { downloadIcs, googleCalendarUrl, type CalendarEvent } from '../lib/calendar'
-import { MAP_PROVIDERS } from '../lib/map'
 import { readRevealSeen, shouldReveal } from '../lib/reveal'
 import { useServiceName } from '../lib/useServiceName'
-import { CATEGORY, findOverlap, hiddenNamesNote, isLive, joinConfirmMessage, markNameNoticeSeen, seatsCaption, seenNameNotice, seatsToAdd, showsLateJoin, sortCategories, weeklyLabelOf } from '../lib/meetup'
+import { CATEGORY, findOverlap, hiddenNamesNote, isLive, maskedNameHint, joinConfirmMessage, markNameNoticeSeen, seatsCaption, seenNameNotice, seatsToAdd, showsLateJoin, sortCategories, weeklyLabelOf } from '../lib/meetup'
 import { isApp } from '../lib/native'
 import { affiliation } from '../lib/person'
-import { formatDate, formatDateTime, formatDayLabel, formatRemaining, formatTime } from '../lib/time'
-import { DepartureBoard } from '../components/DepartureBoard'
+import { formatClock, formatDate, formatDateTime, formatRemaining } from '../lib/time'
+import { PlaceCard } from '../components/PlaceCard'
+import { WhenBlock } from '../components/WhenBlock'
 
 /** 승차권 아래칸 왼쪽: 모집 마감까지 / 모임까지 남은 시간 */
 function TicketCountdown({ m, now }: { m: MeetupDetail; now: Date }) {
@@ -85,12 +83,21 @@ function TicketCountdown({ m, now }: { m: MeetupDetail; now: Date }) {
   // 정원이 차서 더 못 들어가면 마감까지 남은 시간 대신 모임까지 남은 시간을 보여 준다
   const deadline = new Date(m.deadlineAt)
   const beforeDeadline = deadline > now && m.joinable
+  // 마감 시각은 판 대신 한 줄로 (모이는 시각과 같으면 판이 두 개 똑같이 떠서 헷갈렸다)
+  const untilMeet = deadline.getTime() === new Date(m.meetAt).getTime()
+  const deadlineLine =
+    deadline <= now
+      ? `${formatClock(m.deadlineAt, now)} 모집 마감됨`
+      : untilMeet
+        ? '모일 때까지 받아요'
+        : `${formatClock(m.deadlineAt, now)} 마감`
   return (
-    <div>
+    <div className="min-w-0">
       <p className="text-xs font-bold text-ink-3">{beforeDeadline ? '모집 마감까지' : '모임까지'}</p>
       <p className="tabular mt-1 text-2xl font-extrabold tracking-[-0.02em] text-ink">
         {formatRemaining(beforeDeadline ? deadline : m.meetAt, now)}
       </p>
+      <p className="tabular mt-1 text-[12.5px] font-semibold break-keep text-ink-3">{deadlineLine}</p>
     </div>
   )
 }
@@ -551,12 +558,6 @@ export function MeetupDetailPage() {
     </div>
   )
 
-  const day = formatDayLabel(m.meetAt, now)
-  const date = formatDate(m.meetAt)
-  const time = formatTime(m.meetAt)
-  const deadlineDay = formatDayLabel(m.deadlineAt, now)
-  const deadlineTime = formatTime(m.deadlineAt)
-  const deadlinePassed = new Date(m.deadlineAt) <= now
 
   return (
     <div className={hasActions ? `${clash ? 'pb-56' : 'pb-40'} lg:pb-0` : 'lg:pb-0'}>
@@ -588,40 +589,14 @@ export function MeetupDetailPage() {
             <StatusPill meetup={m} />
           </div>
           <h1 className="mt-3.5 text-[23px] leading-snug font-extrabold tracking-[-0.03em] text-ink sm:text-[30px]">{m.title}</h1>
-          <dl className="mt-3 flex flex-col gap-2 text-[15px] text-ink-2">
-            <div className="flex items-start gap-2.5">
-              <dt className="sr-only">장소</dt>
-              <MapPin className="mt-1.5 size-4 shrink-0 text-ink-3" aria-hidden />
-              <dd className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5">
-                <span className="min-w-0 font-semibold [overflow-wrap:anywhere] text-ink">
-                  {m.place}
-                  {m.region && <span className="ml-1.5 text-[13px] font-medium whitespace-nowrap text-ink-3">{m.region}</span>}
-                  {m.placeConfirmedAt && (
-                    <span
-                      title={`${formatDateTime(m.placeConfirmedAt, now)} 연 사람이 확정`}
-                      className="ml-1.5 inline-flex rounded-md bg-ok-soft px-1.5 py-px align-[1px] text-[12px] font-bold whitespace-nowrap text-ok-ink"
-                    >
-                      장소 확정
-                    </span>
-                  )}
-                </span>
-                <span className="flex gap-1.5">
-                  {MAP_PROVIDERS.map((p) => (
-                    <a
-                      key={p.label}
-                      href={p.url(m.place, m.location)}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="hit inline-flex h-7 items-center gap-0.5 rounded-lg border border-line-strong bg-surface pr-1.5 pl-2 text-[12px] font-semibold text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink"
-                    >
-                      {p.label}
-                      <ArrowUpRight className="size-3.5 text-ink-3" aria-hidden />
-                      <span className="sr-only">에서 장소 찾기 (새 창)</span>
-                    </a>
-                  ))}
-                </span>
-              </dd>
-            </div>
+          {/* 언제 (날짜 · 시각을 똑같이 크게) · 어디서 (가게 이름 + 지도 보기 하나) */}
+          <div className="mt-4">
+            <WhenBlock at={m.meetAt} now={now} past={!live} />
+          </div>
+          <div className="mt-3.5">
+            <PlaceCard m={m} now={now} />
+          </div>
+          <dl className="mt-3.5 flex flex-col gap-2 text-[15px] text-ink-2">
             {m.purposes.length > 0 && (
               <div className="flex items-center gap-2.5">
                 <dt className="sr-only">모임 목적</dt>
@@ -639,13 +614,10 @@ export function MeetupDetailPage() {
                 ) : (
                   <Lock className="size-4 shrink-0 text-ink-3" aria-hidden />
                 )}
-                <dd className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <AudienceBadge meetup={m} />
-                  <span className="text-sm text-ink-3">
-                    {m.audience === 'ALL'
-                      ? 'IT연합회 학교 누구나 참여해요'
-                      : `${m.school.shortName} 다른 기수에게는 보이지 않아요`}
-                  </span>
+                {/* 배지와 설명이 같은 말을 두 번 해서 한 줄로 */}
+                <dd className="text-sm text-ink-3">
+                  <b className="font-bold text-ink">{m.audience === 'ALL' ? '연합' : `${m.onlyCohort}기 전용`}</b>
+                  {m.audience === 'ALL' ? ' · IT연합회 학교 누구나 참여해요' : ' · 다른 기수는 못 봐요'}
                 </dd>
               </div>
             )}
@@ -653,9 +625,13 @@ export function MeetupDetailPage() {
             {(m.fee !== null || showsLateJoin(m)) && (
               <div className="flex items-center gap-2.5">
                 <dt className="sr-only">참여 방식</dt>
-                <Wallet className="size-4 shrink-0 text-ink-3" aria-hidden />
+                {m.fee !== null ? (
+                  <Wallet className="size-4 shrink-0 text-ink-3" aria-hidden />
+                ) : (
+                  <Clock3 className="size-4 shrink-0 text-ink-3" aria-hidden />
+                )}
                 <dd>
-                  <MeetupOptionTags meetup={m} />
+                  <MeetupOptionTags meetup={m} icons={false} />
                 </dd>
               </div>
             )}
@@ -664,36 +640,16 @@ export function MeetupDetailPage() {
               {/* '님이 열었어요'만 다음 줄에 홀로 남지 않게: 이름표를 앞에 두고, 이름 묶음 안에서 줄을 바꾼다 */}
               <dt className="shrink-0 pt-px text-ink-3">연 사람</dt>
               <dd className="min-w-0 pt-px">
-                <PersonName person={m.host} showMe={false} showSchool={m.audience === 'ALL'} wrap />
+                <PersonName
+                  person={m.host}
+                  showMe={false}
+                  showSchool={m.audience === 'ALL'}
+                  wrap
+                  maskedHint={maskedNameHint(m.status, m.joinable)}
+                />
               </dd>
             </div>
           </dl>
-
-          {/* 출발 시각 · 모집 마감 시각 (모집 중이면 둘 다 판으로) */}
-          <div className="mt-4 flex flex-wrap items-end gap-x-5 gap-y-3">
-            <div>
-              <p className="mb-1.5 text-xs font-bold text-ink-3">
-                출발 · {day}
-                {day !== date && ` ${date}`}
-              </p>
-              <DepartureBoard time={time} label={`${day} ${time} 출발`} />
-            </div>
-            {live && (
-              <div>
-                <p className={`mb-1.5 text-xs font-bold ${deadlinePassed ? 'text-ink-3' : 'text-accent-ink'}`}>
-                  {deadlinePassed ? '모집 마감됨' : '모집 마감'}
-                  {deadlineDay !== day && ` · ${deadlineDay}`}
-                </p>
-                <span className={deadlinePassed ? 'opacity-55' : ''}>
-                  <DepartureBoard
-                    size="sm"
-                    time={deadlineTime}
-                    label={`${deadlineDay} ${deadlineTime} 모집 마감${deadlinePassed ? '됨' : ''}`}
-                  />
-                </span>
-              </div>
-            )}
-          </div>
         </div>
 
         {/* 절취선 */}
@@ -706,7 +662,7 @@ export function MeetupDetailPage() {
         <div className="relative grid grid-cols-2 gap-3 px-5 pt-1 pb-5 sm:px-7">
           <TicketCountdown m={m} now={now} />
           <div>
-            <p className="text-xs font-bold text-ink-3">탑승</p>
+            <p className="text-xs font-bold text-ink-3">참여</p>
             <p className="tabular mt-1 text-2xl font-extrabold text-ink">
               {m.participantCount}
               <span className="font-medium text-ink-3">{m.maxPeople === null ? '명' : `/${m.maxPeople}`}</span>
@@ -744,7 +700,7 @@ export function MeetupDetailPage() {
           <section className={`${cardClass} px-4 py-5 sm:px-5`}>
             <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 px-1">
               <h2 className="text-[17px] font-extrabold whitespace-nowrap text-ink">
-                탑승 인원 <span className="tabular text-accent-ink">{m.participantCount}</span>
+                참여 인원 <span className="tabular text-accent-ink">{m.participantCount}</span>
                 <span className="tabular font-semibold text-ink-3">{m.maxPeople === null ? '명' : `/${m.maxPeople}`}</span>
               </h2>
               <span className="text-sm text-ink-3">{seatsCaption(m)}</span>

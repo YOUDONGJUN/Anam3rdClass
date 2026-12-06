@@ -60,6 +60,10 @@ public class Meetup {
     @Column(length = 30)
     private String region;
 
+    /** 장소의 지도 링크 (카카오맵 · 네이버지도, PlaceLinks). 상세의 [지도 보기]가 바로 연다. 없으면 null */
+    @Column(name = "place_url", length = 300)
+    private String placeUrl;
+
     /** 마실 것. 여러 개면 "SOJU,BEER" (MeetupTags 참고) */
     @Column(nullable = false, length = 100)
     private String categories;
@@ -419,10 +423,11 @@ public class Meetup {
     }
 
     /** 장소 위치 바꾸기 (null 이면 지운다: 직접 쓴 장소) */
-    /** 1차 장소를 바꿔 확정한다 (위치는 장소 검색에서 골랐을 때만) */
-    public void confirmPlace(String place, GeoPoint location, String region, Instant now) {
+    /** 1차 장소를 바꿔 확정한다 (위치는 장소 검색에서 골랐을 때만, 지도 링크는 붙였을 때만) */
+    public void confirmPlace(String place, GeoPoint location, String region, String placeUrl, Instant now) {
         this.place = place;
         changeLocation(location, region);
+        this.placeUrl = placeUrl;
         this.placeConfirmedAt = now;
         this.updatedAt = now;
     }
@@ -434,6 +439,15 @@ public class Meetup {
 
     public Instant getPlaceConfirmedAt() {
         return placeConfirmedAt;
+    }
+
+    /** 장소의 지도 링크 (없으면 null) */
+    public String getPlaceUrl() {
+        return placeUrl;
+    }
+
+    public void changePlaceUrl(String placeUrl) {
+        this.placeUrl = placeUrl;
     }
 
     public void changeLocation(GeoPoint location, String region) {

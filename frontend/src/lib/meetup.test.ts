@@ -9,6 +9,7 @@ import {
   fitPeople,
   headcount,
   hiddenNamesNote,
+  maskedNameHint,
   isReachedWith,
   joinedLabel,
   lateJoinConfirm,
@@ -261,5 +262,14 @@ describe('joinConfirmMessage', () => {
     const msg = joinConfirmMessage(late, true, now) ?? ''
     expect(msg).toContain('바로')
     expect(msg).toContain('취소할 수 없어요')
+  })
+})
+
+describe('가려진 이름 옆 말', () => {
+  it('언제 보이는지 짧게', () => {
+    expect(maskedNameHint('RECRUITING', true)).toBe('성사되면 공개')
+    expect(maskedNameHint('CONFIRMED', true)).toBe('참여하면 공개')
+    expect(maskedNameHint('CONFIRMED', false)).toBe('이름 가림')
+    expect(maskedNameHint('FAILED', false)).toBe('이름 가림')
   })
 })

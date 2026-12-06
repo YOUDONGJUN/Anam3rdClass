@@ -36,6 +36,7 @@ import type {
   NoticeInput,
   NoticeSummary,
   NotificationList,
+  PlaceLinkInfo,
   PlaceSearchResult,
   PlaceSuggestion,
   PushType,
@@ -230,7 +231,16 @@ function afterMeetupChange(qc: QueryClient, detail: MeetupDetail) {
 export function useChangePlace() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, ...body }: { id: number; place: string; location: GeoPoint | null; region: string | null }) =>
+    mutationFn: ({
+      id,
+      ...body
+    }: {
+      id: number
+      place: string
+      location: GeoPoint | null
+      region: string | null
+      placeUrl: string | null
+    }) =>
       api<MeetupDetail>(`/api/meetups/${id}/place`, { method: 'PUT', body }),
     onSuccess: (d) => afterMeetupChange(qc, d),
   })
@@ -416,6 +426,13 @@ export function usePopularPlaces() {
     queryKey: keys.places,
     queryFn: () => api<PlaceSuggestion[]>('/api/meetups/places'),
     staleTime: 5 * 60_000,
+  })
+}
+
+/** 장소 칸에 붙인 지도 링크 읽기: 카카오맵이면 가게 이름까지 (네이버지도는 이름 없음) */
+export function usePlaceLink() {
+  return useMutation({
+    mutationFn: (url: string) => api<PlaceLinkInfo>(`/api/places/link?url=${encodeURIComponent(url)}`),
   })
 }
 

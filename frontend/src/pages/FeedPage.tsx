@@ -10,6 +10,7 @@ import { MeetupRow, MeetupRowSkeleton } from '../components/MeetupRow'
 import { NextDeparture } from '../components/NextDeparture'
 import { HandCard } from '../components/HandCard'
 import { PushPromptCard } from '../components/PushPromptCard'
+import { FeedbackPromptCard } from '../components/FeedbackSheet'
 import { EmptyState, ErrorState, Segmented } from '../components/ui'
 import { buttonClass, cardClass } from '../components/styles'
 import {
@@ -218,6 +219,7 @@ export function FeedPage() {
       </BoardHero>
 
       <BoardSheet>
+        {scope === 'upcoming' && <FeedbackPromptCard />}
         <PinnedNotice />
         {/* 손들기는 우리 학교 안에서만 모은다 */}
         {scope === 'upcoming' && <PushPromptCard />}
@@ -226,7 +228,7 @@ export function FeedPage() {
 
         <div className="mb-3 flex items-center justify-between gap-4 px-1">
           <h2 className="text-[19px] font-extrabold tracking-[-0.02em] text-ink">
-            {scope === 'past' ? '지난 기록' : '다음 출발'}
+            {scope === 'past' ? '지난 기록' : '다가오는 3교시'}
           </h2>
           <Segmented
             label="3교시 보기"

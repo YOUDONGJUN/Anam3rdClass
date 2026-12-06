@@ -68,6 +68,31 @@ export function formatDayLabel(iso: string | Date, now: Date = new Date()): stri
   return formatDate(iso)
 }
 
+/** 달력 한 장: { month: "12월", day: "7", weekday: "월요일" } */
+export function calendarParts(iso: string | Date): { month: string; day: string; weekday: string } {
+  const p = kstParts(new Date(iso))
+  return { month: `${p.month}월`, day: String(p.day), weekday: `${WEEKDAYS[p.weekday]}요일` }
+}
+
+/** 말로 읽는 시각: "밤 9시 30분" · "저녁 8시" · "낮 12시" · "새벽 1시" */
+export function formatSpokenTime(iso: string | Date): string {
+  const { hour, minute } = kstParts(new Date(iso))
+  const part =
+    hour === 0 || hour >= 21 ? '밤' : hour < 5 ? '새벽' : hour < 9 ? '아침' : hour < 12 ? '오전' : hour < 14 ? '낮' : hour < 18 ? '오후' : '저녁'
+  const h = hour % 12 === 0 ? 12 : hour % 12
+  return `${part} ${h}시${minute > 0 ? ` ${minute}분` : ''}`
+}
+
+/** 며칠 남았는지: "오늘" · "내일" · "모레" · "9일 뒤" · "어제" · "3일 전". soon 은 오늘 · 내일 (눈에 띄게) */
+export function formatDaysAway(iso: string | Date, now: Date = new Date()): { label: string; soon: boolean } {
+  const diff = dayDiff(new Date(iso), now)
+  if (diff === 0) return { label: '오늘', soon: true }
+  if (diff === 1) return { label: '내일', soon: true }
+  if (diff === 2) return { label: '모레', soon: false }
+  if (diff === -1) return { label: '어제', soon: false }
+  return { label: diff > 0 ? `${diff}일 뒤` : `${-diff}일 전`, soon: false }
+}
+
 /** 모집 마감 시각: 오늘이면 "18:30", 아니면 "내일 18:30" · "11월 26일 (수) 18:30" */
 export function formatClock(iso: string | Date, now: Date = new Date()): string {
   return dayDiff(new Date(iso), now) === 0 ? formatTime(iso) : formatDateTime(iso, now)

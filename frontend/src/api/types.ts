@@ -283,6 +283,8 @@ export interface MeetupDetail extends MeetupSummary {
   description: string
   /** 연 사람이 장소를 바꿔 확정한 때 (처음 장소 그대로면 null · 예전 서버는 없다) */
   placeConfirmedAt?: string | null
+  /** 장소의 지도 링크 (카카오맵 · 네이버지도). 있으면 [지도 보기]가 바로 연다 (없으면 null · 예전 서버는 없다) */
+  placeUrl?: string | null
   participants: PersonView[]
   revealed: boolean
   openChatUrl: string | null
@@ -490,6 +492,8 @@ export interface MeetupCreateInput {
   location: GeoPoint | null
   /** 장소의 지역 (위치가 있을 때만) */
   region: string | null
+  /** 지도 링크 (카카오맵 · 네이버지도). 열 때는 비우면 없음, 수정에서 빈 글자면 지운다 */
+  placeUrl: string
   categories: MeetupCategory[]
   purposes: string[]
   meetAt: string
@@ -513,7 +517,7 @@ export interface MeetupCreateInput {
 
 export type MeetupUpdateInput = Pick<
   MeetupCreateInput,
-  'title' | 'description' | 'place' | 'location' | 'region' | 'categories' | 'purposes' | 'openChatUrl'
+  'title' | 'description' | 'place' | 'location' | 'region' | 'placeUrl' | 'categories' | 'purposes' | 'openChatUrl'
 > & {
   /** 인원 바꾸기 (null 이면 각각 최소 인원 없음 · 최대 인원 없음) */
   people: { minPeople: number | null; maxPeople: number | null }
@@ -530,6 +534,13 @@ export interface PlaceSuggestion {
   name: string
   location: GeoPoint | null
   region: string | null
+}
+
+/** 장소 칸에 붙인 지도 링크: 어느 지도인지, 알아낸 가게 이름 (네이버지도는 알려 주지 않아 null) */
+export interface PlaceLinkInfo {
+  url: string
+  site: 'KAKAO' | 'NAVER'
+  name: string | null
 }
 
 /** 장소 검색 결과 하나 (카카오 로컬) */

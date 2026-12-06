@@ -278,7 +278,14 @@ export function joinedLabel(status: MeetupStatus): string | null {
   return null
 }
 
-/** 이름이 가려져 있을 때 탑승 인원 위 안내 (이미 성사·완료된 3교시에 "성사되면"이라 하지 않는다) */
+/** 가려진 이름 옆 짧은 말 (눈 가림 아이콘만으로는 무슨 뜻인지 몰라서): 언제 보이는지. 볼 길이 없으면 "이름 가림" */
+export function maskedNameHint(status: MeetupStatus, joinable: boolean): string {
+  if (status === 'RECRUITING') return '성사되면 공개'
+  if (status === 'CONFIRMED' && joinable) return '참여하면 공개'
+  return '이름 가림'
+}
+
+/** 이름이 가려져 있을 때 참여 인원 위 안내 (이미 성사·완료된 3교시에 "성사되면"이라 하지 않는다) */
 export function hiddenNamesNote(status: MeetupStatus): string {
   switch (status) {
     case 'RECRUITING':

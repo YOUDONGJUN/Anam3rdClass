@@ -1,6 +1,7 @@
 import { Link } from 'react-router'
 import { Clock, MapPin } from 'lucide-react'
 import type { MeetupSummary } from '../api/types'
+import { placeLabel } from '../lib/map'
 import { isLive, seatsCaption } from '../lib/meetup'
 import { formatClock, formatDate, formatDayLabel, formatRemaining, formatTime } from '../lib/time'
 import { CategoryBadges } from './CategoryBadge'
@@ -14,7 +15,7 @@ import { PurposeTags } from './PurposeTags'
 import { StatusPill } from './StatusPill'
 import { cardClass } from './styles'
 
-/** 목록 맨 위 "다음 출발" — 가장 먼저 모이는 3교시를 역 출발 안내판처럼 크게 */
+/** 목록 맨 위 — 가장 먼저 모이는 3교시를 역 안내판처럼 크게 */
 export function NextDeparture({ meetup: m, now }: { meetup: MeetupSummary; now: Date }) {
   // 더 탈 수 있을 때만 마감까지 남은 시간 (만석이면 빼다 — 목록 한 줄과 같은 조건)
   const recruiting = isLive(m.status) && m.joinable && new Date(m.deadlineAt) > now
@@ -29,16 +30,16 @@ export function NextDeparture({ meetup: m, now }: { meetup: MeetupSummary; now: 
       <div className="border-b border-line bg-accent-soft px-4.5 py-4">
         <div className="flex items-center justify-between gap-3">
           <span className="text-xs font-extrabold text-accent-ink">
-            {day} 출발{day !== date && <span className="font-semibold"> · {date}</span>}
+            {day} 모여요{day !== date && <span className="font-semibold"> · {date}</span>}
           </span>
           <StatusPill meetup={m} />
         </div>
         <div className="mt-3 flex flex-wrap items-end justify-between gap-x-3 gap-y-2">
-          <DepartureBoard time={time} label={`${day} ${time} 출발`} />
+          <DepartureBoard time={time} label={`${day} ${time}`} />
           {recruiting && (
             <span className="tabular inline-flex items-center gap-1.5 text-[13px] font-semibold text-ink-2">
               <Clock className="size-3.5" aria-hidden />
-              마감 {formatClock(m.deadlineAt, now)} ({formatRemaining(m.deadlineAt, now)} 전)
+              마감 {formatClock(m.deadlineAt, now)} · {formatRemaining(m.deadlineAt, now)} 남음
             </span>
           )}
         </div>
@@ -62,9 +63,9 @@ export function NextDeparture({ meetup: m, now }: { meetup: MeetupSummary; now: 
           <AudienceBadge meetup={m} />
           <p className="flex max-w-full min-w-0 items-center gap-1">
             <MapPin className="size-3.5 shrink-0 text-ink-3" aria-hidden />
-            <span className="truncate">{m.place}</span>
+            <span className="truncate">{placeLabel(m.place)}</span>
           </p>
-          {m.purposes.length > 0 && <PurposeTags purposes={m.purposes} />}
+          {m.purposes.length > 0 && <PurposeTags purposes={m.purposes} max={1} />}
           <MeetupOptionTags meetup={m} />
         </div>
 

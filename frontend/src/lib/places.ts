@@ -1,5 +1,6 @@
 // 3교시 열기 화면의 장소 추천: 우리 학교에서 많이 쓴 장소가 먼저, 남는 자리는 학교 근처 기본 장소로.
 import type { GeoPoint, PlaceSuggestion } from '../api/types'
+import { mapSiteOf } from './map'
 
 export const PLACE_SUGGESTIONS = 8
 
@@ -8,6 +9,8 @@ export interface PlaceValue {
   place: string
   location: GeoPoint | null
   region: string | null
+  /** 붙인 지도 링크 (카카오맵 · 네이버지도). 링크를 받는 칸에서만 (없으면 null) */
+  url?: string | null
 }
 
 const keyOf = (name: string) => name.trim().toLowerCase().replace(/\s+/g, ' ')
@@ -24,7 +27,8 @@ export function mergePlaces(
   for (const raw of all) {
     const name = raw.name.trim()
     const key = keyOf(name)
-    if (!name || seen.has(key)) continue
+    // 장소 칸에 지도 링크만 써 넣은 예전 3교시는 가게 이름이 아니라서 뺀다
+    if (!name || seen.has(key) || mapSiteOf(name)) continue
     seen.add(key)
     result.push({ ...raw, name })
     if (result.length >= limit) break

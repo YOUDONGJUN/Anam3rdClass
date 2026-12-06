@@ -49,9 +49,9 @@ test('성사되면 이름이 한 장씩 공개되고, 연 사람은 톡방에서
   expect(created.status()).toBe(201)
   const { id } = (await created.json()) as { id: number }
 
-  // ---- 모집 마감 시각이 출발 시각처럼 판으로 보인다 ----
+  // ---- 모집 마감 시각은 승차권 아래칸에 한 줄로 ----
   await guest.page.goto(`/meetups/${id}`)
-  await expect(guest.page.getByRole('img', { name: /모집 마감$/ })).toBeVisible()
+  await expect(guest.page.getByText(/\d{2}:\d{2} 마감$/)).toBeVisible()
 
   // ---- 참여 → 성사 → 이름 공개 ----
   await guest.page.getByRole('button', { name: '나도 콜' }).first().click()

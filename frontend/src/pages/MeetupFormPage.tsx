@@ -25,6 +25,7 @@ import { cardClass, inputClass } from '../components/styles'
 import { useToast } from '../components/toastContext'
 import { addPurposes, CATEGORY, CATEGORY_ORDER, findOverlap, fitPeople, isReachedWith, MAX_AHEAD_DAYS, MAX_CATEGORIES, MAX_PURPOSES, openChatError, optionsSummary, overlapMessage, peopleError, peopleRule, PURPOSE_MAX_LENGTH, PURPOSE_PRESETS, toggleCategory, type JoinedState, type PeopleValues, weeklyLabel } from '../lib/meetup'
 import { confirmLeave, readDraft, useLeaveGuard, writeDraft } from '../lib/leaveGuard'
+import { mapSiteOf } from '../lib/map'
 import { mergePlaces } from '../lib/places'
 import { PlacePicker } from '../components/PlacePicker'
 import { placePresets } from '../lib/schools'
@@ -60,6 +61,8 @@ interface FormValues {
   location: GeoPoint | null
   /** 장소의 지역 (서울 성북구). 위치가 있을 때만 */
   region: string | null
+  /** 붙인 지도 링크 (카카오맵 · 네이버지도). 없으면 null (예전 임시 저장본은 없다) */
+  placeUrl?: string | null
   minPeople: number
   /** 최소 인원 없음 — 몇 명이 오든 진행 (최소 인원 무시) */
   noMinimum: boolean
@@ -426,7 +429,7 @@ function MeetupForm({
     }
     if (!meetAt || !deadlineAt) return fail('모임 시간을 정해 주세요', 'time')
     if (clash) return fail(overlapMessage(clash), 'time')
-    if (!v.place.trim()) return fail('장소를 입력해 주세요', 'place')
+    if (!v.place.trim()) return fail(v.placeUrl ? '지도 링크와 함께 가게 이름을 적어 주세요' : '장소를 입력해 주세요', 'place')
     const peopleProblem = peopleError(minPeople, maxPeople, current)
     if (peopleProblem) {
       setShowOptions(true)
@@ -451,6 +454,7 @@ function MeetupForm({
           place: v.place,
           location: v.location ?? null,
           region: v.location ? (v.region ?? null) : null,
+          placeUrl: v.placeUrl ?? '',
           categories: v.categories,
           purposes: v.purposes,
           openChatUrl: v.openChatUrl,
@@ -472,6 +476,7 @@ function MeetupForm({
         place: v.place,
         location: v.location ?? null,
         region: v.location ? (v.region ?? null) : null,
+        placeUrl: v.placeUrl ?? '',
         categories: v.categories,
         purposes: v.purposes,
         meetAt: meetAt.toISOString(),
@@ -572,7 +577,7 @@ function MeetupForm({
       <div data-field="place">
         <Field
           label="어디서"
-          hint="찾아서 고르면 가까운 순에 나와요"
+          hint="찾아서 고르면 가까운 순에 나와요. 카카오맵 · 네이버지도 링크를 붙여도 돼요"
           error={errorField === 'place' ? error : null}
         >
           {({ id, describedBy, invalid }) => (
@@ -581,9 +586,18 @@ function MeetupForm({
               describedBy={describedBy}
               invalid={invalid}
               placeholder={`예: ${presetPlaces[0] ?? '역'} 앞 치킨집`}
-              value={{ place: v.place, location: v.location ?? null, region: v.region ?? null }}
-              onChange={(next) => setV((prev) => ({ ...prev, ...next }))}
+              value={{ place: v.place, location: v.location ?? null, region: v.region ?? null, url: v.placeUrl ?? null }}
+              onChange={(next) =>
+                setV((prev) => ({
+                  ...prev,
+                  place: next.place,
+                  location: next.location,
+                  region: next.region,
+                  placeUrl: next.url ?? null,
+                }))
+              }
               suggestions={places}
+              withLink
             />
           )}
         </Field>
@@ -863,6 +877,7 @@ function defaults(audience: MeetupAudience): FormValues {
     place: '',
     location: null,
     region: null,
+    placeUrl: null,
     minPeople: 3,
     noMinimum: false,
     maxPeople: 6,
@@ -889,7 +904,7 @@ function fromDetail(d: MeetupDetail): FormValues & { id: number; leadMinutes: nu
     purposes: d.purposes,
     meetAt: toKstInputValue(new Date(d.meetAt)),
     deadline: DEADLINES.find((c) => c.minutes === leadMinutes)?.value ?? 'keep',
-    place: d.place,
+    ...placeOf(d),
     location: d.location ?? null,
     region: d.region ?? null,
     minPeople: d.minPeople ?? 2,
@@ -913,7 +928,7 @@ function copyFrom(d: MeetupDetail, base: FormValues): FormValues {
     title: d.title,
     categories: d.categories,
     purposes: d.purposes,
-    place: d.place,
+    ...placeOf(d),
     location: d.location ?? null,
     region: d.region ?? null,
     minPeople: d.minPeople ?? 2,
@@ -928,6 +943,11 @@ function copyFrom(d: MeetupDetail, base: FormValues): FormValues {
     fee: d.fee === null ? '' : String(d.fee),
     feePrepaid: d.feePrepaid,
   }
+}
+
+/** 장소 칸에 지도 링크만 써 넣은 예전 3교시: 링크는 지도 링크 칸으로, 장소 칸은 비워 가게 이름을 적게 한다 */
+function placeOf(d: MeetupDetail): Pick<FormValues, 'place' | 'placeUrl'> {
+  return mapSiteOf(d.place) ? { place: '', placeUrl: d.placeUrl ?? d.place } : { place: d.place, placeUrl: d.placeUrl ?? null }
 }
 
 /** 제목·장소 칸에서 Enter 로 폼이 바로 제출되지 않게 (한글 조합 중 Enter 는 그대로) */

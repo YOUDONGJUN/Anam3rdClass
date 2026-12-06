@@ -1,43 +1,75 @@
 import { useEffect, useRef, useState } from 'react'
-import { useLocation } from 'react-router'
 import { Flag, X } from 'lucide-react'
 import { useMeetup, usePendingFeedback, useSubmitFeedback } from '../api/queries'
 import type { FeedbackInput, FeedbackPending } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
+import { placeLabel } from '../lib/map'
 import { affiliation } from '../lib/person'
 import { formatDayLabel, formatTime, kstParts } from '../lib/time'
 import { RATING_CHOICES } from './ratingChoices'
 import { ReportDialog, type ReportTargetInfo } from './ReportDialog'
-import { buttonClass } from './styles'
+import { buttonClass, cardClass } from './styles'
 import { useToast } from './toastContext'
 
-/** 후기 창은 아래 메뉴가 있는 첫 화면들에서만 띄운다 (3교시를 열거나 보는 중에는 끼어들지 않는다) */
-const MAIN_PATHS = ['/', '/my-meetups', '/notices', '/me']
-
-/** 한 번 띄웠으면 이번에 앱을 쓰는 동안은 다시 띄우지 않는다 (밀린 건 다음에 열 때 하나씩) */
+/** 한 번 답하거나 닫았으면 이번에 앱을 쓰는 동안은 다시 묻지 않는다 (밀린 건 다음에 열 때 하나씩) */
 let finishedFor: number | null = null
 
-/** 앱을 열면, 어제(최근) 성사된 3교시 후기를 한 번 묻는다. 알림은 보내지 않는다 */
-export function FeedbackPrompter() {
+/**
+ * 3교시 목록 맨 위 띠: 어제(최근) 성사된 3교시 후기를 묻는다. 누르면 후기 창이 열린다.
+ * 로그인하자마자 창이 목록을 가리지 않게 띠로만 (알림은 보내지 않는다)
+ */
+export function FeedbackPromptCard() {
   const { member } = useAuth()
-  const { pathname } = useLocation()
   const pending = usePendingFeedback(!!member)
-  const [item, setItem] = useState<FeedbackPending | null>(null)
+  const submit = useSubmitFeedback()
+  const toast = useToast()
+  // 답하는 동안 목록이 새로 와도 창 내용이 바뀌지 않게 누른 것을 고정한다
+  const [open, setOpen] = useState<FeedbackPending | null>(null)
+  const [, setClosed] = useState(0)
 
-  const first = pending.data?.[0]
-  // 처음 한 번만 고정한다: 답하는 동안 목록이 새로 와도 창 내용이 바뀌지 않게
-  if (!item && first && member && finishedFor !== member.id && MAIN_PATHS.includes(pathname)) {
-    setItem(first)
+  if (!member || finishedFor === member.id) return null
+  const done = () => {
+    finishedFor = member.id
+    setOpen(null)
+    setClosed((n) => n + 1)
   }
-  if (!item || !member) return null
+  if (open) return <FeedbackSheet item={open} onDone={done} />
+  const first = pending.data?.[0]
+  if (!first) return null
+
+  const p = kstParts(new Date(first.meetAt))
+  const day = formatDayLabel(first.meetAt)
   return (
-    <FeedbackSheet
-      item={item}
-      onDone={() => {
-        finishedFor = member.id
-        setItem(null)
-      }}
-    />
+    <section className={`${cardClass} mb-4 flex items-center gap-3 py-3 pr-2 pl-3.5`} aria-label="지난 3교시 후기">
+      <span
+        aria-hidden
+        className="flex size-12 shrink-0 flex-col items-center justify-center rounded-xl bg-surface-2 shadow-[inset_0_0_0_1px_var(--line)]"
+      >
+        <span className="tabular text-[11px] font-bold text-ink-3">{`${p.month}.${String(p.day).padStart(2, '0')}`}</span>
+        <span className="tabular text-[14px] font-extrabold text-ink">{formatTime(first.meetAt)}</span>
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-[13px] font-semibold text-ink-3">
+          {day === '어제' ? '어제' : '지난'} 3교시 · {first.title}
+        </p>
+        <p className="text-[15px] font-extrabold text-ink">실제로 모였나요?</p>
+      </div>
+      <button type="button" onClick={() => setOpen(first)} className={buttonClass('primary', 'sm', 'shrink-0')}>
+        답하기
+      </button>
+      <button
+        type="button"
+        aria-label="후기 닫기"
+        onClick={() => {
+          submit.mutate({ id: first.meetupId, input: { skip: true } })
+          toast.show('닫았어요. 3교시 상세에서 나중에 남길 수 있어요')
+          done()
+        }}
+        className="hit flex size-9 shrink-0 items-center justify-center rounded-lg text-ink-3 hover:bg-surface-2 hover:text-ink"
+      >
+        <X className="size-4" aria-hidden />
+      </button>
+    </section>
   )
 }
 
@@ -130,7 +162,7 @@ function FeedbackSheet({ item, onDone }: { item: FeedbackPending; onDone: () => 
           <div className="min-w-0 flex-1">
             <p className="truncate text-[15px] font-extrabold">{item.title}</p>
             <p className="mt-0.5 truncate text-[13px] text-ink-2">
-              {item.place} · {item.participantCount}명
+              {placeLabel(item.place)} · {item.participantCount}명
             </p>
           </div>
           <span

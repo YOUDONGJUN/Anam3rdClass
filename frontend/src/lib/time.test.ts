@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
+  calendarParts,
   ceilTo10Minutes,
+  formatDaysAway,
+  formatSpokenTime,
   formatDateTime,
   formatDayLabel,
   formatLeadTime,
@@ -69,5 +72,33 @@ describe('formatLeadTime', () => {
     expect(formatLeadTime(60)).toBe('1시간 전')
     expect(formatLeadTime(180)).toBe('3시간 전')
     expect(formatLeadTime(90)).toBe('1시간 30분 전')
+  })
+})
+
+describe('언제 한눈에 (달력 · 말로 읽는 시각 · 며칠 뒤)', () => {
+  // 2026-12-06 (일) 15:00 KST
+  const now = new Date('2026-12-06T06:00:00Z')
+
+  it('달력 한 장', () => {
+    expect(calendarParts('2026-12-07T12:30:00Z')).toEqual({ month: '12월', day: '7', weekday: '월요일' })
+    expect(calendarParts('2026-12-15T11:00:00Z')).toEqual({ month: '12월', day: '15', weekday: '화요일' })
+  })
+
+  it('시각을 말로 읽는다', () => {
+    expect(formatSpokenTime('2026-12-07T12:30:00Z')).toBe('밤 9시 30분')
+    expect(formatSpokenTime('2026-12-15T11:00:00Z')).toBe('저녁 8시')
+    expect(formatSpokenTime('2026-12-07T03:00:00Z')).toBe('낮 12시')
+    expect(formatSpokenTime('2026-12-07T15:00:00Z')).toBe('밤 12시')
+    expect(formatSpokenTime('2026-12-07T16:10:00Z')).toBe('새벽 1시 10분')
+    expect(formatSpokenTime('2026-12-07T06:00:00Z')).toBe('오후 3시')
+    expect(formatSpokenTime('2026-12-07T01:00:00Z')).toBe('오전 10시')
+  })
+
+  it('며칠 뒤인지 (오늘 · 내일은 눈에 띄게)', () => {
+    expect(formatDaysAway('2026-12-06T12:00:00Z', now)).toEqual({ label: '오늘', soon: true })
+    expect(formatDaysAway('2026-12-07T12:30:00Z', now)).toEqual({ label: '내일', soon: true })
+    expect(formatDaysAway('2026-12-08T12:30:00Z', now)).toEqual({ label: '모레', soon: false })
+    expect(formatDaysAway('2026-12-15T11:00:00Z', now)).toEqual({ label: '9일 뒤', soon: false })
+    expect(formatDaysAway('2026-12-03T11:00:00Z', now)).toEqual({ label: '3일 전', soon: false })
   })
 })

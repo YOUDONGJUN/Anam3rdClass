@@ -9,7 +9,6 @@ import { SERVICE } from '../lib/credit'
 import { useServiceName } from '../lib/useServiceName'
 import { affiliation, isStaff } from '../lib/person'
 import { Brand } from './Brand'
-import { FeedbackPrompter } from './FeedbackSheet'
 import { SanctionNoticeDialog } from './SanctionNoticeDialog'
 import { LiveBridge } from './LiveBridge'
 import { ByCompany } from './MadeBy'
@@ -204,12 +203,8 @@ export function AppShell() {
         </main>
       </div>
 
-      {/* 경고를 받았으면 확인할 때까지 경고 창 (후기 창보다 먼저, 겹치지 않게). 아니면 어제(최근) 성사된 3교시 후기를 한 번 묻는다 */}
-      {sanctionNotice.data ? (
-        <SanctionNoticeDialog key={sanctionNotice.data.id} notice={sanctionNotice.data} />
-      ) : (
-        <FeedbackPrompter />
-      )}
+      {/* 경고를 받았으면 확인할 때까지 경고 창. 어제(최근) 성사된 3교시 후기는 3교시 목록 맨 위 띠로 묻는다 (FeedbackPromptCard) */}
+      {sanctionNotice.data && <SanctionNoticeDialog key={sanctionNotice.data.id} notice={sanctionNotice.data} />}
       {/* 앱: 맨 위에서 당기면 새로 불러온다 (톡방은 메시지 목록을 위로 끌어 올리니 끈다) */}
       {!chat && <PullToRefresh />}
       {/* 새 톡 메시지 등을 바로 받는 실시간 연결 */}

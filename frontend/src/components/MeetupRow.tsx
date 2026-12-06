@@ -4,6 +4,7 @@ import { Check, MapPin, Repeat } from 'lucide-react'
 import type { MeetupSummary } from '../api/types'
 import { useMeetupAction, useMyMeetups } from '../api/queries'
 import { formatDistance } from '../lib/geo'
+import { placeLabel } from '../lib/map'
 import { formatClock, formatDayLabel, formatRemaining, formatTime } from '../lib/time'
 import { findOverlap, isLive, joinConfirmMessage, joinedLabel, markNameNoticeSeen, overlapMessage, seatsCaption, seenNameNotice } from '../lib/meetup'
 import { CategoryBadges } from './CategoryBadge'
@@ -15,7 +16,7 @@ import { StatusPill } from './StatusPill'
 import { Button } from './ui'
 import { useToast } from './toastContext'
 
-/** 목록에서 바로 참여. block 이면 "다음 출발" 카드처럼 큰 버튼 */
+/** 목록에서 바로 참여. block 이면 목록 맨 위 "곧 모여요" 카드처럼 큰 버튼 */
 export function QuickJoin({ meetup, block = false }: { meetup: MeetupSummary; block?: boolean }) {
   const action = useMeetupAction()
   const toast = useToast()
@@ -141,7 +142,7 @@ export function MeetupRow({
           )}
           <p className="flex max-w-full min-w-0 items-center gap-1">
             <MapPin className="size-3.5 shrink-0 text-ink-3" aria-hidden />
-            <span className="truncate">{meetup.place}</span>
+            <span className="truncate">{placeLabel(meetup.place)}</span>
             {distance !== null && (
               <span className="tabular shrink-0 font-semibold whitespace-nowrap text-ink-3">
                 <span aria-hidden>· </span>
@@ -150,7 +151,7 @@ export function MeetupRow({
               </span>
             )}
           </p>
-          {meetup.purposes.length > 0 && <PurposeTags purposes={meetup.purposes} />}
+          {meetup.purposes.length > 0 && <PurposeTags purposes={meetup.purposes} max={1} />}
           <MeetupOptionTags meetup={meetup} />
         </div>
 
@@ -181,8 +182,8 @@ export function MeetupRow({
             <>
               {'\u00a0· '}
               <span className="whitespace-nowrap">
-                마감 <span className="tabular font-semibold text-ink-2">{formatClock(meetup.deadlineAt, now)}</span> (
-                {formatRemaining(meetup.deadlineAt, now)} 전)
+                마감 <span className="tabular font-semibold text-ink-2">{formatClock(meetup.deadlineAt, now)}</span> ·{' '}
+                {formatRemaining(meetup.deadlineAt, now)} 남음
               </span>
             </>
           )}

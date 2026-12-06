@@ -126,6 +126,26 @@ public class LinkPreviews {
         return null;
     }
 
+    /**
+     * 장소 칸에 붙인 카카오맵 링크의 가게 이름 (못 읽으면 null). 네이버지도는 장소 정보를 주지 않아 늘 null.
+     * 기다렸다 바로 돌려준다 (3초 안, 같은 주소는 하루 동안 다시 읽지 않는다)
+     */
+    public String placeName(String url) {
+        String host = hostOf(url);
+        if (host == null || !KAKAO_HOSTS.contains(host)) {
+            return null;
+        }
+        LinkPreview p = quick(url);
+        if (p == null) {
+            p = fetchCached(url);
+        }
+        if (p == null || p.title() == null) {
+            return null;
+        }
+        String name = p.title().replaceFirst("\\s*[|\\-]\\s*카카오맵$", "").strip();
+        return name.isEmpty() || name.equals("카카오맵") ? null : name;
+    }
+
     /** 메시지를 보냈다: 지도 링크가 있으면 뒤에서 카드를 만들어 저장하고 onSaved (화면에 알린다) */
     public void attachLater(Long messageId, String body, Runnable onSaved) {
         String url = findMapUrl(body);

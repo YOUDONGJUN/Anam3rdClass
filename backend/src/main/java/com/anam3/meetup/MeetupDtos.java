@@ -158,7 +158,9 @@ public final class MeetupDtos {
             /** 정기 3교시(매주)면 다음 회차 · 멈출 수 있는지 (아니면 null) */
             MeetupSeriesService.SeriesInfo series,
             /** 연 사람이 장소를 바꿔 확정한 때 (처음 장소 그대로면 null) */
-            Instant placeConfirmedAt) {
+            Instant placeConfirmedAt,
+            /** 장소의 지도 링크 (카카오맵 · 네이버지도). 있으면 [지도 보기]가 바로 연다. 없으면 null */
+            String placeUrl) {
     }
 
     /** 1차 장소 바꿔 확정하기 (톡방에서): 위치·지역은 장소 검색에서 골랐을 때만 */
@@ -168,7 +170,10 @@ public final class MeetupDtos {
             String place,
             @jakarta.validation.Valid GeoPoint location,
             @Size(max = 40)
-            String region) {
+            String region,
+            /** 지도 링크 (카카오맵 · 네이버지도). 비우면 없음 */
+            @Size(max = PlaceLinks.MAX_LENGTH, message = "지도 링크가 너무 길어요")
+            String placeUrl) {
     }
 
     /** 3교시 열기 화면의 장소 추천. 그 장소를 검색해서 고른 적이 있으면 위치·지역도 (없으면 null) */
@@ -205,6 +210,13 @@ public final class MeetupDtos {
             /** 장소의 지역 (예: 서울 성북구). 위치가 있을 때만 */
             @Size(max = 30, message = "지역 이름이 너무 길어요")
             String region,
+
+            /**
+             * 장소의 지도 링크 (카카오맵 · 네이버지도). 열 때는 비우면 없음.
+             * 수정에서 null 이면 장소 이름이 그대로일 때만 예전 링크를 두고, 빈 글자("")면 지운다
+             */
+            @Size(max = PlaceLinks.MAX_LENGTH, message = "지도 링크가 너무 길어요")
+            String placeUrl,
 
             @NotEmpty(message = "무엇을 마실지 하나 이상 골라 주세요")
             @Size(max = MAX_CATEGORIES, message = "무엇을 마실지는 3개까지 고를 수 있어요")
@@ -278,6 +290,13 @@ public final class MeetupDtos {
             /** 장소의 지역 (예: 서울 성북구). 위치가 있을 때만 */
             @Size(max = 30, message = "지역 이름이 너무 길어요")
             String region,
+
+            /**
+             * 장소의 지도 링크 (카카오맵 · 네이버지도). 열 때는 비우면 없음.
+             * 수정에서 null 이면 장소 이름이 그대로일 때만 예전 링크를 두고, 빈 글자("")면 지운다
+             */
+            @Size(max = PlaceLinks.MAX_LENGTH, message = "지도 링크가 너무 길어요")
+            String placeUrl,
 
             @NotEmpty(message = "무엇을 마실지 하나 이상 골라 주세요")
             @Size(max = MAX_CATEGORIES, message = "무엇을 마실지는 3개까지 고를 수 있어요")

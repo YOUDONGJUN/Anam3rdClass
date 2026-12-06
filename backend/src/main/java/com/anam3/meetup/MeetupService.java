@@ -152,6 +152,9 @@ public class MeetupService {
                 req.maxPeople(), blankToNull(req.openChatUrl()), now));
         meetup.applyOptions(Boolean.TRUE.equals(req.lateJoin()), req.fee(), Boolean.TRUE.equals(req.feePrepaid()));
         meetup.changeLocation(req.location(), blankToNull(req.region()));
+        // 지도 링크: 붙였으면 그것, 장소 칸에 링크만 써 넣었으면(예전 화면) 그 링크
+        String placeUrl = PlaceLinks.clean(req.placeUrl());
+        meetup.changePlaceUrl(placeUrl != null ? placeUrl : PlaceLinks.fromPlace(meetup.getPlace()));
         participations.save(new Participation(meetup, host, now));
         notifier.opened(meetup); // 연합이면 다섯 학교, 아니면 우리 학교(우리 기수만이면 그 기수)
         if (Boolean.TRUE.equals(req.fromHand())) {
@@ -359,6 +362,13 @@ public class MeetupService {
         } else if (!placeBefore.equals(meetup.getPlace())) {
             meetup.changeLocation(null, null);
         }
+        // 지도 링크: 빈 글자면 지우고, 안 보냈으면(예전 화면) 장소 이름이 그대로일 때만 예전 링크를 둔다
+        if (req.placeUrl() != null) {
+            String placeUrl = PlaceLinks.clean(req.placeUrl());
+            meetup.changePlaceUrl(placeUrl != null ? placeUrl : PlaceLinks.fromPlace(meetup.getPlace()));
+        } else if (!placeBefore.equals(meetup.getPlace())) {
+            meetup.changePlaceUrl(PlaceLinks.fromPlace(meetup.getPlace()));
+        }
         if (!placeBefore.equals(meetup.getPlace())) {
             meetup.markPlaceConfirmed(now);
             chat.placeChanged(meetup, viewer.id());
@@ -390,11 +400,16 @@ public class MeetupService {
         checkOpen(meetup);
         String place = req.place().strip();
         ContentFilter.check(place, req.region());
-        if (place.equals(meetup.getPlace()) && Objects.equals(req.location(), meetup.getLocation())) {
+        String placeUrl = PlaceLinks.clean(req.placeUrl());
+        if (placeUrl == null) {
+            placeUrl = PlaceLinks.fromPlace(place);
+        }
+        if (place.equals(meetup.getPlace()) && Objects.equals(req.location(), meetup.getLocation())
+                && Objects.equals(placeUrl, meetup.getPlaceUrl())) {
             return detail(viewer, id);
         }
         Instant now = clock.instant();
-        meetup.confirmPlace(place, req.location(), blankToNull(req.region()), now);
+        meetup.confirmPlace(place, req.location(), blankToNull(req.region()), placeUrl, now);
         chat.placeChanged(meetup, viewer.id());
         notifier.changed(meetup, viewer.id(), false, true, false, false);
         return detail(viewer, id);
@@ -459,8 +474,9 @@ public class MeetupService {
     @Transactional(readOnly = true)
     public List<PlaceSuggestion> popularPlaces(LoginMember viewer) {
         Instant since = clock.instant().minus(PLACE_WINDOW);
+        // 장소 칸에 지도 링크만 써 넣은 3교시는 추천에서 뺀다 (가게 이름이 아니라서)
         List<String> names = meetups.findPopularPlaces(viewer.schoolId(), viewer.cohort(), since,
-                PageRequest.of(0, PLACE_LIMIT));
+                PageRequest.of(0, PLACE_LIMIT)).stream().filter(n -> !PlaceLinks.isMapUrl(n)).toList();
         if (names.isEmpty()) {
             return List.of();
         }

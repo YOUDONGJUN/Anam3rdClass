@@ -40,22 +40,31 @@ export function PersonName({
   showMe = true,
   showSchool = false,
   wrap = false,
+  maskedHint,
 }: {
   person: PersonView
   showMe?: boolean
   showSchool?: boolean
   wrap?: boolean
+  /** 가려진 이름이면 아이콘 옆에 붙일 말 ("성사되면 공개"). 없으면 아이콘만 */
+  maskedHint?: string
 }) {
   return (
     <span className={`inline-flex min-w-0 items-center ${wrap ? 'flex-wrap gap-x-1.5 gap-y-1' : 'gap-1.5'}`}>
       <span className="truncate font-semibold">{person.name}</span>
       {person.owner && <RoleTag />}
-      {person.masked && <EyeOff className="size-3.5 shrink-0 opacity-60" aria-label="이름 가려짐" />}
+      {person.masked && !maskedHint && <EyeOff className="size-3.5 shrink-0 opacity-60" aria-label="이름 가려짐" />}
       {person.crowns?.map((c) => <CrownTag key={c} category={c} />)}
       <span className="shrink-0 whitespace-nowrap opacity-70">
         {wrap ? '' : '· '}
         {affiliation(person.cohortLabel, person.departmentLabel)}
       </span>
+      {person.masked && maskedHint && (
+        <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-surface-2 px-1.5 py-0.5 text-[12px] font-semibold whitespace-nowrap text-ink-3">
+          <EyeOff className="size-3" aria-hidden />
+          {maskedHint}
+        </span>
+      )}
       {showSchool && <SchoolBadge school={person.school} />}
       {showMe && person.me && (
         <span className="shrink-0 rounded bg-board px-1.5 py-0.5 text-[11px] font-bold text-on-board">나</span>

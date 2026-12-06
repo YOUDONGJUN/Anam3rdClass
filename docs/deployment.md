@@ -15,6 +15,7 @@ Render 서비스는 [`render.yaml`](../render.yaml)로 만들어지고, `main`�
 | `MAIL_FROM` | (선택) 보내는 사람 주소. 비우면 `SPRING_MAIL_USERNAME` |
 | `SUPPORT_EMAIL` | (선택) 약관·내 정보 화면의 문의 이메일. 비우면 "교수·대학원장에게 문의"로 안내 |
 | `KAKAO_APP_ID` | (앱) 카카오 앱 ID(숫자). 안드로이드 앱의 카카오톡 로그인에 필요 |
+| `KAKAO_JS_KEY` | (선택) 카카오 디벨로퍼스 > 앱 > 플랫폼 키 > JavaScript 키. 웹의 "카카오톡으로 보내기"에 써요. 같은 화면의 JavaScript SDK 도메인과 앱 설정 > 제품 링크 관리 > 웹 도메인에 `https://anam3.onrender.com` 을 등록해야 동작해요. 비우면 그 버튼만 숨겨요 |
 | `FIREBASE_SERVICE_ACCOUNT` | (앱) Firebase 서비스 계정 키 JSON. 없으면 앱 푸시를 보내지 않고 로그만 남겨요 |
 | `REVIEW_EMAIL` / `REVIEW_PASSWORD` | (앱) 스토어 심사용 계정. 둘 다 넣으면 서버가 시작할 때 만들어요 |
 | `APPLE_TEAM_ID` / `APPLE_KEY_ID` / `APPLE_PRIVATE_KEY` | (아이폰) 푸시와 Apple 로그인을 켠 Apple 개발자 키 (.p8 내용 그대로). 없으면 아이폰 푸시는 로그만 남고, Apple 로그인 탈퇴 때 연결을 풀지 못해요 ([ios-release.md](ios-release.md)) |
@@ -32,6 +33,8 @@ Render 무료 플랜은 SMTP 포트(25·465·587)를 막아서, 메일을 보내
 서버가 모든 응답에 `Content-Security-Policy`를 붙여요 ([`SecurityConfig`](../backend/src/main/java/com/anam3/auth/SecurityConfig.java)).
 스크립트는 우리 서버 것만, 연결·사진은 우리 서버와 R2만 허용해요. 그래서 `index.html` 안에 스크립트를 직접 쓰면 막혀요 — `public/` 아래 파일로 두고 `<script src>`로 불러요 (`theme-boot.js`처럼).
 외부 스크립트(분석 도구 등)를 붙이려면 CSP에 그 주소를 더해야 해요.
+카카오톡 공유 SDK도 카카오 CDN 대신 `public/vendor/`에 두고 불러요(공식 무결성 해시 확인). 카카오톡 공유 때문에 연결(`kapi.kakao.com`)과 양식 보내기(`sharer.kakao.com`)만 더 열었어요.
+SDK 버전을 올릴 때는 파일을 바꾸고 [`kakaoShare.ts`](../frontend/src/lib/kakaoShare.ts)의 경로·해시도 같이 바꿔요.
 
 ## 운영 감시
 

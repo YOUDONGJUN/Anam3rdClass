@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import {
   ArrowUpRight,
@@ -55,6 +55,7 @@ import { ReportDialog, type ReportTargetInfo } from '../components/ReportDialog'
 import { SettlementCard } from '../components/SettlementCard'
 import { QuestionsCard } from '../components/QuestionsCard'
 import { RevealDialog } from '../components/RevealDialog'
+import { ShareSheet, type ShareSheetMode } from '../components/ShareSheet'
 import { LinkifiedText } from '../components/LinkifiedText'
 import { StatusPill } from '../components/StatusPill'
 import { Button, ErrorState, Spinner } from '../components/ui'
@@ -65,8 +66,8 @@ import { downloadIcs, googleCalendarUrl, type CalendarEvent } from '../lib/calen
 import { MAP_PROVIDERS } from '../lib/map'
 import { readRevealSeen, shouldReveal } from '../lib/reveal'
 import { useServiceName } from '../lib/useServiceName'
-import { CATEGORY, findOverlap, headcount, hiddenNamesNote, isLive, joinConfirmMessage, markNameNoticeSeen, seatsCaption, seenNameNotice, seatsToAdd, showsLateJoin, sortCategories, weeklyLabelOf } from '../lib/meetup'
-import { isApp, shareLink } from '../lib/native'
+import { CATEGORY, findOverlap, hiddenNamesNote, isLive, joinConfirmMessage, markNameNoticeSeen, seatsCaption, seenNameNotice, seatsToAdd, showsLateJoin, sortCategories, weeklyLabelOf } from '../lib/meetup'
+import { isApp } from '../lib/native'
 import { affiliation } from '../lib/person'
 import { formatDate, formatDateTime, formatDayLabel, formatRemaining, formatTime } from '../lib/time'
 import { DepartureBoard } from '../components/DepartureBoard'
@@ -335,22 +336,11 @@ function WaitlistCard({ m }: { m: MeetupDetail }) {
   )
 }
 
-/** 단톡방에 공유: 앱·폰은 공유 창, PC 는 링크 복사. 링크를 누르면 앱이 있으면 앱으로 열린다 */
-async function share(m: MeetupDetail, brand: string, onCopied: () => void) {
-  const url = `${window.location.origin}/meetups/${m.id}`
-  // 단톡방에서 다음 날 봐도 틀리지 않게 '오늘·내일' 대신 날짜로
-  const text = `[${brand}] ${m.title} · ${formatDate(m.meetAt)} ${formatTime(m.meetAt)} · ${m.place} (${headcount(m)})`
-  const result = await shareLink(m.title, text, url)
-  if (result === 'copied') onCopied()
-  else if (result === 'failed') window.prompt('아래 링크를 복사해 주세요', url)
-}
-
 export function MeetupDetailPage() {
   const id = Number(useParams().id)
   const { data: m, isPending, error, refetch } = useMeetup(id)
   const mine = useMyMeetups()
   const chats = useChatRooms()
-  const brand = useServiceName()
   const action = useMeetupAction()
   const removeMeetup = useDeleteMeetup()
   const hostTool = useHostTool()
@@ -369,6 +359,13 @@ export function MeetupDetailPage() {
   /** 이름 공개를 이미 본 3교시 (화면을 연 때 한 번 읽는다 — 보는 중에 성사되면 그 자리에서 보인다) */
   const [revealSeen] = useState(readRevealSeen)
   const [revealClosed, setRevealClosed] = useState<number | null>(null)
+  /** 3교시를 방금 열고 왔으면 알리기 창을 한 번 띄운다 (열기 화면이 넘겨 준다) */
+  const justCreated = (location.state as { justCreated?: unknown } | null)?.justCreated === true
+  const [shareSheet, setShareSheet] = useState<ShareSheetMode | null>(justCreated ? 'created' : null)
+  useEffect(() => {
+    // 새로고침하거나 뒤로 돌아와도 다시 뜨지 않게 기록에서 지운다
+    if (justCreated) navigate(location.pathname, { replace: true, state: null })
+  }, [justCreated, location.pathname, navigate])
 
   if (isPending) return <Spinner />
   // 처음 불러오기가 실패했을 때만 (그 뒤 다시 불러오기가 실패해도 보던 내용·쓰던 신고는 그대로)
@@ -533,11 +530,7 @@ export function MeetupDetailPage() {
       )}
       <div className="flex gap-2.5">
         {live && (
-          <Button
-            variant="secondary"
-            className="flex-1"
-            onClick={() => share(m, brand, () => toast.show('링크를 복사했어요. 단톡방에 붙여 넣어 보세요', 'ok'))}
-          >
+          <Button variant="secondary" className="flex-1" onClick={() => setShareSheet('share')}>
             <Share2 className="size-4" aria-hidden />
             공유
           </Button>
@@ -878,6 +871,8 @@ export function MeetupDetailPage() {
       {shouldReveal(m) && !revealSeen.has(m.id) && revealClosed !== m.id && (
         <RevealDialog m={m} onClose={() => setRevealClosed(m.id)} />
       )}
+
+      {shareSheet && <ShareSheet m={m} mode={shareSheet} onClose={() => setShareSheet(null)} />}
 
       {reporting && (
         <ReportDialog

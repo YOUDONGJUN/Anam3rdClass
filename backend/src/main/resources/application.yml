@@ -48,6 +48,8 @@ app:
     client-secret: ${KAKAO_CLIENT_SECRET:}
     # 같은 화면의 "앱 ID" (숫자). 안드로이드 앱에서 카카오톡으로 로그인할 때 필요
     app-id: ${KAKAO_APP_ID:}
+    # 같은 화면의 JavaScript 키. 웹의 "카카오톡으로 보내기" (JavaScript SDK 도메인 · 제품 링크 관리 > 웹 도메인 등록 필요). 없으면 그 버튼을 숨긴다
+    js-key: ${KAKAO_JS_KEY:}
   # 앱 푸시 알림. Firebase 콘솔 > 프로젝트 설정 > 서비스 계정 > 새 비공개 키 (JSON 내용 그대로, 또는 base64)
   # 없으면 알림을 보내지 않고 서버 로그에만 남긴다
   push:

@@ -11,6 +11,7 @@ import { Share } from '@capacitor/share'
 import { SplashScreen } from '@capacitor/splash-screen'
 import { api } from '../api/client'
 import { confirmLeave } from './leaveGuard'
+import type { KakaoFeed } from './share'
 
 export const isApp = Capacitor.isNativePlatform()
 
@@ -28,6 +29,8 @@ export interface AppInfo {
   kakaoAvailable: boolean
   /** 아이폰 앱스토어 빌드만: Apple 로그인 (예전 앱 · 안드로이드는 없음) */
   appleAvailable?: boolean
+  /** 안드로이드 앱(카카오톡 보내기를 넣은 빌드부터): 카카오톡으로 3교시 보내기 */
+  kakaoShareAvailable?: boolean
 }
 
 /**
@@ -41,6 +44,8 @@ interface AnamNativePlugin {
   appleLogin(options: { nonce: string }): Promise<{ identityToken: string; authorizationCode?: string }>
   /** 갤러리(사진/안암3교시)에 저장. data 는 base64 */
   savePhoto(options: { data: string; mimeType: string; fileName: string }): Promise<void>
+  /** 안드로이드만: 카카오톡 피드 카드로 보내기 (카카오톡의 친구 · 채팅방 고르기 화면이 뜬다) */
+  kakaoShare(options: KakaoFeed): Promise<void>
 }
 
 const AnamNative = registerPlugin<AnamNativePlugin>('AnamNative')
@@ -131,6 +136,17 @@ export function appPathFromUrl(url: string, origin: string = window.location.ori
     return u.pathname + u.search + u.hash
   } catch {
     return null
+  }
+}
+
+/** 앱: 카카오톡으로 보내기. 카카오톡이 없으면 'not-installed' (폰 공유 창으로 대신한다) */
+export async function kakaoShareInApp(feed: KakaoFeed): Promise<'shared' | 'not-installed'> {
+  try {
+    await AnamNative.kakaoShare(feed)
+    return 'shared'
+  } catch (e) {
+    if (errorCode(e) === 'NOT_INSTALLED') return 'not-installed'
+    throw new Error('카카오톡을 열지 못했어요', { cause: e })
   }
 }
 

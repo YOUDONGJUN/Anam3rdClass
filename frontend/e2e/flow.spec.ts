@@ -38,8 +38,29 @@ test('3교시를 열고 묻고 참여해서 톡방에서 부르고 투표한다'
   await page.getByText('맥주', { exact: true }).first().click()
   await page.getByRole('button', { name: '3교시 열기', exact: true }).click()
   await expect(page).toHaveURL(/\/meetups\/\d+$/)
-  await expect(page.getByRole('heading', { name: title })).toBeVisible()
   const meetupPath = new URL(page.url()).pathname
+
+  // ---- 연 직후: 알리기 창 → 링크 복사 (글 + 링크) · 새로고침해도 다시 뜨지 않는다 ----
+  const created = page.getByRole('dialog', { name: '3교시를 열었어요!' })
+  await expect(created).toBeVisible()
+  await expect(created.getByText(new RegExp(`^\\[.+\\] ${title}$`))).toBeVisible()
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+  await created.getByRole('button', { name: '링크 복사' }).click()
+  await expect(created.getByRole('button', { name: '복사했어요' })).toBeVisible()
+  const copied = await page.evaluate(() => navigator.clipboard.readText())
+  expect(copied).toContain(title)
+  expect(copied.trim().split('\n').at(-1)).toBe(new URL(meetupPath, page.url()).href)
+  await created.getByRole('button', { name: '완료' }).click()
+  await expect(created).toBeHidden()
+  await page.reload()
+  await expect(page.getByRole('heading', { name: title })).toBeVisible()
+  await expect(page.getByRole('dialog', { name: '3교시를 열었어요!' })).toHaveCount(0)
+  // 상세의 "공유"도 같은 창
+  await page.getByRole('button', { name: '공유', exact: true }).click()
+  const share = page.getByRole('dialog', { name: '단톡방에 알리기' })
+  await expect(share.getByText(new RegExp(`^\\[.+\\] ${title}$`))).toBeVisible()
+  await share.getByRole('button', { name: '닫기' }).click()
+  await expect(share).toBeHidden()
 
   // ---- 참여 전 질문 ----
   const guest = await newUser(browser, '박호랑')

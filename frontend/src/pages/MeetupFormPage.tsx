@@ -488,15 +488,8 @@ function MeetupForm({
       })
       setSaved(true)
       if (draftKey) writeDraft(draftKey, null)
-      toast.show(
-        v.audience === 'COHORT'
-          ? '3교시를 열었어요! 우리 기수 단톡방에 공유해 보세요'
-          : v.audience === 'ALL'
-            ? '연합 3교시를 열었어요! 연합 단톡방에 공유해 보세요'
-            : '3교시를 열었어요! 단톡방에 공유해 보세요',
-        'ok',
-      )
-      navigate(`/meetups/${d.id}`, { replace: true })
+      // 상세에서 "3교시를 열었어요!" 알리기 창(카카오톡 · 링크 복사)이 한 번 뜬다
+      navigate(`/meetups/${d.id}`, { replace: true, state: { justCreated: true } })
     } catch (err) {
       // 그사이 다른 3교시에 참여해서 시간이 겹치게 됐으면 시간 칸으로 데려간다
       if (err instanceof ApiError && err.code === 'TIME_OVERLAP') return fail(err.message, 'time')

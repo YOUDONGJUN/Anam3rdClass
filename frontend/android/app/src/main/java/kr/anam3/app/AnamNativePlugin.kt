@@ -21,6 +21,11 @@ import com.kakao.sdk.auth.model.OAuthToken
 import com.kakao.sdk.common.KakaoSdk
 import com.kakao.sdk.common.model.ClientError
 import com.kakao.sdk.common.model.ClientErrorCause
+import com.kakao.sdk.share.ShareClient
+import com.kakao.sdk.template.model.Button
+import com.kakao.sdk.template.model.Content
+import com.kakao.sdk.template.model.FeedTemplate
+import com.kakao.sdk.template.model.Link
 import com.kakao.sdk.user.UserApiClient
 
 /**
@@ -30,6 +35,8 @@ import com.kakao.sdk.user.UserApiClient
  * - kakaoLogin: 카카오톡 앱(없으면 카카오 계정 창)으로 로그인하고 카카오 액세스 토큰을 웹에 준다.
  *   웹은 이 토큰을 서버(POST /api/auth/kakao/app)로 보내고, 서버가 우리 앱의 토큰인지 카카오에 확인한다.
  * - savePhoto: 사진을 갤러리(사진/안암3교시)에 저장한다. 안드로이드 9 이하는 저장 권한을 먼저 묻는다
+ * - kakaoShare: 3교시를 카카오톡으로 보낸다 (카카오톡의 친구 · 채팅방 고르기 화면이 바로 뜬다).
+ *   카드에 넣는 링크는 카카오 디벨로퍼스 제품 링크 관리 > 웹 도메인에 등록한 주소여야 한다
  */
 @CapacitorPlugin(
     name = "AnamNative",
@@ -60,7 +67,59 @@ class AnamNativePlugin : Plugin() {
         result.put("build", build)
         result.put("pushAvailable", firebaseId != 0)
         result.put("kakaoAvailable", kakaoKey.isNotEmpty())
+        // 이 값이 없는 예전 앱은 웹이 폰 공유 창으로 대신한다
+        result.put("kakaoShareAvailable", kakaoKey.isNotEmpty())
         call.resolve(result)
+    }
+
+    /** title · description · imageUrl · url · buttonTitle → 카카오톡 피드 카드 */
+    @PluginMethod
+    fun kakaoShare(call: PluginCall) {
+        val url = call.getString("url")
+        val title = call.getString("title")
+        if (kakaoKey.isEmpty()) {
+            call.reject("카카오톡 보내기가 아직 준비되지 않았어요", "NOT_CONFIGURED")
+            return
+        }
+        if (url.isNullOrEmpty() || title.isNullOrEmpty()) {
+            call.reject("보낼 내용이 없어요", "NO_DATA")
+            return
+        }
+        val activity = activity
+        if (activity == null) {
+            call.reject("앱을 다시 열어 주세요", "NO_ACTIVITY")
+            return
+        }
+        if (!ShareClient.instance.isKakaoTalkSharingAvailable(activity)) {
+            call.reject("카카오톡이 없어요", "NOT_INSTALLED")
+            return
+        }
+        val link = Link(webUrl = url, mobileWebUrl = url)
+        val template = FeedTemplate(
+            content = Content(
+                title = title,
+                imageUrl = call.getString("imageUrl"),
+                link = link,
+                description = call.getString("description"),
+                imageWidth = call.getInt("imageWidth"),
+                imageHeight = call.getInt("imageHeight"),
+            ),
+            buttons = listOf(Button(call.getString("buttonTitle") ?: "자세히 보기", link)),
+        )
+        ShareClient.instance.shareDefault(activity, template) { result, error ->
+            if (error != null || result == null) {
+                call.reject("카카오톡을 열지 못했어요", "FAILED", error as? Exception)
+                return@shareDefault
+            }
+            activity.runOnUiThread {
+                try {
+                    activity.startActivity(result.intent)
+                    call.resolve()
+                } catch (e: Exception) {
+                    call.reject("카카오톡을 열지 못했어요", "FAILED", e)
+                }
+            }
+        }
     }
 
     /** data: 사진(base64) · mimeType · fileName */

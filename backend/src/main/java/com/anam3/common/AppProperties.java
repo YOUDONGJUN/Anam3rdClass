@@ -22,9 +22,10 @@ public record AppProperties(Jwt jwt, Owner owner, Kakao kakao, Mail mail, Cors c
 
     /**
      * 카카오 디벨로퍼스 > 앱 > 플랫폼 키 > REST API 키 / 클라이언트 시크릿.
-     * appId(앱 ID, 숫자)는 앱(안드로이드)에서 카카오톡으로 로그인할 때 그 토큰이 우리 앱 것인지 확인하는 데 쓴다
+     * appId(앱 ID, 숫자)는 앱(안드로이드)에서 카카오톡으로 로그인할 때 그 토큰이 우리 앱 것인지 확인하는 데 쓴다.
+     * jsKey(JavaScript 키)는 웹 화면의 "카카오톡으로 보내기"에 쓴다 — 원래 화면에 드러나는 값이고, 카카오에 등록한 JavaScript SDK 도메인에서만 동작한다
      */
-    public record Kakao(String restApiKey, String clientSecret, String appId) {
+    public record Kakao(String restApiKey, String clientSecret, String appId, String jsKey) {
     }
 
     /** 인증 메일 보내는 사람 주소 (비우면 SMTP 아이디) */
@@ -89,6 +90,11 @@ public record AppProperties(Jwt jwt, Owner owner, Kakao kakao, Mail mail, Cors c
         } catch (NumberFormatException e) {
             return null;
         }
+    }
+
+    /** 카카오 JavaScript 키 (없으면 null) — 웹의 카카오톡 공유 */
+    public String kakaoJsKey() {
+        return kakao == null || isBlank(kakao.jsKey()) ? null : kakao.jsKey().strip();
     }
 
     /** Firebase 서비스 계정 키 (없으면 null) */

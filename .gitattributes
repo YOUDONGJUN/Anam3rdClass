@@ -4,6 +4,9 @@
 *.bat text eol=crlf
 backend/mvnw text eol=lf
 
+# 남의 파일(카카오 SDK)은 무결성 해시를 맞춰 쓰므로 한 글자도 바꾸지 않는다
+frontend/public/vendor/** -text
+
 *.png binary
 *.jpg binary
 *.woff2 binary

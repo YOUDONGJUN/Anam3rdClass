@@ -41,7 +41,9 @@ interface AnamNativePlugin {
   info(): Promise<AppInfo>
   kakaoLogin(): Promise<{ accessToken: string }>
   /** nonce: 원래 값의 SHA-256 (16진수). 토큰 안에 이 값이 들어간다 */
-  appleLogin(options: { nonce: string }): Promise<{ identityToken: string; authorizationCode?: string }>
+  appleLogin(options: {
+    nonce: string
+  }): Promise<{ identityToken: string; authorizationCode?: string; givenName?: string; familyName?: string }>
   /** 갤러리(사진/안암3교시)에 저장. data 는 base64 */
   savePhoto(options: { data: string; mimeType: string; fileName: string }): Promise<void>
   /** 안드로이드만: 카카오톡 피드 카드로 보내기 (카카오톡의 친구 · 채팅방 고르기 화면이 뜬다) */
@@ -111,17 +113,34 @@ export interface AppleCredential {
   nonce: string
 }
 
+/**
+ * Apple 로그인이 알려 준 이름 → 가입 이름. 한글이면 성과 이름을 붙이고(유동준), 아니면 이름 성 순서.
+ * 가입 이름 규칙(한글·영문 2~20자)에 맞지 않거나 없으면 null — 그때만 가입 화면에서 이름을 묻는다
+ */
+export function appleFullName(given?: string | null, family?: string | null): string | null {
+  const g = given?.trim() ?? ''
+  const f = family?.trim() ?? ''
+  const hangul = /^[가-힣]+$/
+  const name = hangul.test(g) && hangul.test(f) ? f + g : [g, f].filter(Boolean).join(' ')
+  return /^[가-힣a-zA-Z ]{2,20}$/.test(name) ? name : null
+}
+
 function hex(bytes: ArrayBuffer | Uint8Array): string {
   return Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, '0')).join('')
 }
 
-/** 아이폰 앱: Apple 로 로그인 → 서버에 넘길 토큰. 취소하면 null */
-export async function appleSignIn(): Promise<AppleCredential | null> {
+/**
+ * 아이폰 앱: Apple 로 로그인 → 서버에 넘길 토큰과 Apple 이 알려 준 이름(처음 로그인할 때만, 예전 앱은 없음). 취소하면 null
+ */
+export async function appleSignIn(): Promise<{ credential: AppleCredential; name: string | null } | null> {
   const nonce = hex(crypto.getRandomValues(new Uint8Array(32)))
   const hashed = hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(nonce)))
   try {
     const res = await AnamNative.appleLogin({ nonce: hashed })
-    return { identityToken: res.identityToken, authorizationCode: res.authorizationCode ?? null, nonce }
+    return {
+      credential: { identityToken: res.identityToken, authorizationCode: res.authorizationCode ?? null, nonce },
+      name: appleFullName(res.givenName, res.familyName),
+    }
   } catch (e) {
     if (errorCode(e) === 'CANCELLED') return null
     throw new Error('Apple 로그인에 실패했어요. 다시 시도해 주세요', { cause: e })

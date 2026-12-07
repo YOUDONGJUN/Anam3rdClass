@@ -6,7 +6,7 @@ import AuthenticationServices
 ///
 /// - info: 앱 버전 · 이 빌드에서 푸시 · Apple 로그인을 쓸 수 있는지
 ///   (앱스토어 빌드만 AnamStoreBuild = true — 서명 없이 만든 설치 파일은 푸시 · Apple 로그인 권한이 없다)
-/// - appleLogin: Apple 로 로그인 → identity token · authorization code (서버가 확인한다)
+/// - appleLogin: Apple 로 로그인 → identity token · authorization code (서버가 확인한다), 처음이면 이름
 @objc(AnamNativePlugin)
 public class AnamNativePlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "AnamNativePlugin"
@@ -48,8 +48,9 @@ public class AnamNativePlugin: CAPPlugin, CAPBridgedPlugin {
                 previous.reject("Apple 로그인을 취소했어요", "CANCELLED")
             }
             let request = ASAuthorizationAppleIDProvider().createRequest()
-            // 이름 · 이메일은 묻지 않는다 — 학교 이메일 인증과 가입 화면에서 받는다
-            request.requestedScopes = []
+            // 이름은 Apple 에서 받아 가입 화면에서 다시 묻지 않는다 (App Store 심사 4.0 — Apple 로그인 뒤 이름을 또 묻지 않기).
+            // 이메일은 받지 않는다 — 원우 확인은 학교 메일 재학 인증으로 한다
+            request.requestedScopes = [.fullName]
             request.nonce = nonce
             let controller = ASAuthorizationController(authorizationRequests: [request])
             controller.delegate = self
@@ -81,6 +82,13 @@ extension AnamNativePlugin: ASAuthorizationControllerDelegate, ASAuthorizationCo
         var result: [String: Any] = ["identityToken": identityToken]
         if let codeData = credential.authorizationCode, let code = String(data: codeData, encoding: .utf8) {
             result["authorizationCode"] = code
+        }
+        // 이름은 처음 로그인할 때만 온다
+        if let given = credential.fullName?.givenName, !given.isEmpty {
+            result["givenName"] = given
+        }
+        if let family = credential.fullName?.familyName, !family.isEmpty {
+            result["familyName"] = family
         }
         call.resolve(result)
     }

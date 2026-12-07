@@ -41,12 +41,12 @@ function AppleLoginButton({ from }: { from: string }) {
     setPending(true)
     saveReturnPath(from)
     try {
-      const credential = await appleSignIn()
-      if (!credential) {
+      const signedIn = await appleSignIn()
+      if (!signedIn) {
         setPending(false) // 취소
         return
       }
-      appleStep(await api<AuthStep>('/api/auth/apple', { method: 'POST', body: credential }))
+      appleStep(await api<AuthStep>('/api/auth/apple', { method: 'POST', body: signedIn.credential }), signedIn.name)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Apple 로그인에 실패했어요. 다시 시도해 주세요')
       setPending(false)

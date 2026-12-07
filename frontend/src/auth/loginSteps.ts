@@ -31,7 +31,10 @@ export function useKakaoStep() {
   return useSocialStep('kakao')
 }
 
-/** 아이폰 앱 Apple 로그인 결과: 카카오와 같다 (처음이면 학교 이메일 인증) */
+/**
+ * 아이폰 앱 Apple 로그인 결과: 카카오와 같다 (처음이면 학교 이메일 인증).
+ * appleName: Apple 이 알려 준 이름 — 가입 화면에서 이름을 다시 묻지 않는다
+ */
 export function useAppleStep() {
   return useSocialStep('apple')
 }
@@ -40,7 +43,7 @@ function useSocialStep(via: 'kakao' | 'apple') {
   const finish = useFinishLogin()
   const navigate = useNavigate()
   return useCallback(
-    (res: AuthStep) => {
+    (res: AuthStep, appleName: string | null = null) => {
       if (res.step === 'DONE') {
         finish(res)
       } else if (res.signupToken) {
@@ -51,6 +54,7 @@ function useSocialStep(via: 'kakao' | 'apple') {
           schoolName: null,
           via,
           purpose: 'signup',
+          ...(via === 'apple' ? { appleName } : {}),
         })
         navigate('/signup', { replace: true })
       }

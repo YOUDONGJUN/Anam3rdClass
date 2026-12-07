@@ -52,6 +52,8 @@ services:
         sync: false
       - key: REVIEW_PASSWORD # 스토어 심사용 계정 비밀번호 (8자 이상)
         sync: false
+      - key: REVIEW_CODE # (넣지 않아도 됨) 심사관이 Apple 로그인 뒤 학교 메일 칸에 심사용 메일을 넣으면 통과하는 인증코드 6자리. 없으면 REVIEW_PASSWORD 에서 만든다
+        sync: false
       # ---- 아이폰 앱 (docs/ios-release.md): Apple 개발자 키 하나로 푸시 · Apple 로그인 연결 해제 ----
       - key: APPLE_TEAM_ID # Apple 개발자 팀 ID (10자리)
         sync: false

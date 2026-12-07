@@ -293,6 +293,9 @@ public class AuthService {
         if (Emails.hasAlias(email)) {
             throw ApiException.badRequest("EMAIL_ALIAS", "학교 이메일을 + 없이 그대로 입력해 주세요");
         }
+        if (claims.apple() && props.isReviewCodeEmail(email)) {
+            return tx.execute(status -> saveReviewCode(claims, email));
+        }
         // 누구나 할 수 있는 "이메일로 시작"은 한 곳(IP)에서 몰아 보내 모두의 하루 메일 한도를 다 쓰지 못하게 한다
         if (!claims.kakao() && emailStartCodesPerIp.isLimited(ip, clock.instant())) {
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "TOO_MANY",
@@ -313,6 +316,20 @@ public class AuthService {
     }
 
     private record SavedCode(Long id, String schoolName) {
+    }
+
+    /**
+     * 스토어 심사관: 학교 메일이 없어 Apple 로그인 뒤 인증코드를 받을 수 없다. 심사용 계정 메일을 넣으면 메일을 보내지 않고
+     * 정해 둔 코드(REVIEW_CODE)로 확인한다 → 확인하면 그 심사용 계정에 Apple 이 이어진다 (Apple 로 시작했을 때만)
+     */
+    private EmailCodeSent saveReviewCode(SignupClaims claims, String email) {
+        Member reviewer = members.findByEmail(email)
+                .filter(Member::isActive)
+                .orElseThrow(() -> ApiException.badRequest("SCHOOL_EMAIL_REQUIRED", "학교 이메일을 입력해 주세요"));
+        Instant now = clock.instant();
+        verifications.save(new EmailVerification(email, claims.requesterId(), codes.hash(email, props.reviewCode()),
+                now.plus(CODE_TTL), now));
+        return new EmailCodeSent(email, reviewer.getSchool().getName(), CODE_TTL.toSeconds(), RESEND_AFTER.toSeconds());
     }
 
     private SavedCode saveCode(SignupClaims claims, String email, String code) {
@@ -382,12 +399,11 @@ public class AuthService {
                     ? "인증코드가 맞지 않아요. " + left + "번 더 시도할 수 있어요"
                     : "인증코드가 맞지 않아요. 새 코드를 받아 주세요");
         }
-        School school = schoolService.requireForEmail(email);
-
         // 이미 있는 학교 이메일 → 새 계정을 만들지 않는다 (학교 이메일 하나에 계정 하나)
         Optional<Member> existing = members.findByEmail(email);
         if (existing.isPresent() && claims.apple()) {
             // Apple 로 시작: 이미 카카오·이메일로 가입한 원우 → 그 계정에 Apple 을 연결하고 로그인
+            // (심사용 계정은 학교 메일이 아니지만 정해 둔 코드로 여기까지 온다 — 학교를 다시 따지지 않는다)
             Member member = existing.get();
             if (!member.isActive()) {
                 throw new ApiException(HttpStatus.FORBIDDEN, "BANNED", "이용이 제한된 계정이에요. 관리자에게 문의해 주세요");
@@ -402,6 +418,7 @@ public class AuthService {
             ownerPolicy.apply(member);
             return done(member);
         }
+        School school = schoolService.requireForEmail(email);
         if (existing.isPresent() && !claims.kakao()) {
             // 이메일로 시작: 비밀번호 찾기 · 카카오 가입자의 비밀번호 만들기 → 새 비밀번호를 정하면 그 계정으로 로그인
             Member member = existing.get();

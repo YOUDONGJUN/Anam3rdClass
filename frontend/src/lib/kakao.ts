@@ -76,6 +76,8 @@ export interface SignupProgress {
   schoolName: string | null
   /** 어떻게 시작했나 (없으면 카카오 — 예전에 저장한 진행). apple: 아이폰 앱 Apple 로그인 */
   via?: 'kakao' | 'email' | 'apple'
+  /** Apple 로그인이 알려 준 이름 — 있으면 가입 화면에서 이름을 다시 묻지 않는다 (Apple 은 처음 로그인할 때만 알려 준다) */
+  appleName?: string | null
   /** 비밀번호 찾기·만들기로 시작했나 (화면 문구만 다르다) */
   purpose?: 'signup' | 'password'
   /** 이미 가입한 학교 이메일 → 새 비밀번호 */

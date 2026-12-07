@@ -42,7 +42,7 @@ GitHub › Actions › **iOS 앱스토어 업로드** › Run workflow → 10~30
 | 지원 URL | `https://anam3.onrender.com` |
 | 앱 개인정보 | Play 데이터 보안과 같은 내용 ([android-release.md](android-release.md) 4번). 추적 안 함 |
 | 연령 등급 | 설문에서 술 언급 "자주", 사용자끼리 소통 있음 |
-| 앱 심사 정보 | 로그인 필요 → 심사용 계정 `REVIEW_EMAIL` / `REVIEW_PASSWORD`, 메모 "첫 화면 › 이메일로 로그인 · 가입" |
+| 앱 심사 정보 | 로그인 필요 → 심사용 계정 `REVIEW_EMAIL` / `REVIEW_PASSWORD`, 메모 "첫 화면 › 이메일로 로그인 · 가입". Apple 로그인으로 들어오면 재학 인증 칸에 `REVIEW_EMAIL` + 고정 코드(`REVIEW_CODE`, [deployment.md](deployment.md))도 적어 줘요 (심사 지침 2.1) |
 | 수출 규정 | 묻지 않아요 (`Info.plist` 의 `ITSAppUsesNonExemptEncryption = false`) |
 
 빌드를 고르고 **심사에 제출** → 보통 24~48시간.
@@ -50,8 +50,11 @@ GitHub › Actions › **iOS 앱스토어 업로드** › Run workflow → 10~30
 ## 앱스토어 빌드에만 있는 것
 
 - **푸시 알림**: 서버가 Apple 푸시 서버(APNs)로 바로 보내요 (Firebase 안 씀). `APPLE_*` 환경변수가 있어야 해요
-- **Apple 로그인**: 첫 화면 맨 위 "Apple로 계속하기". 처음이면 카카오처럼 학교 이메일 인증을 거치고,
+- **Apple 로그인**: 첫 화면 맨 위 "Apple로 계속하기". 처음이면 카카오처럼 학교 이메일로 재학 인증을 거치고,
   이미 가입한 학교 이메일이면 그 계정에 이어져요. 탈퇴하면 Apple 연결도 풀어요 (심사 지침 5.1.1)
+  - 이름은 Apple 에서 받아 가입 화면에서 다시 묻지 않아요 (심사 지침 4.0 — Apple 로그인 뒤 이름·이메일을 또 묻지 않기).
+    Apple 은 처음 로그인할 때만 이름을 주고, 이름을 안 줬거나 규칙(한글·영문 2~20자)에 안 맞으면 그때만 물어요
+  - 심사관은 학교 메일이 없어요 → 재학 인증 칸에 심사용 계정 메일을 넣으면 메일 없이 고정 코드로 통과하고, 그 계정에 Apple 이 이어져요
 - 두 기능은 권한(`App.entitlements`)이 필요해서 업로드 워크플로가 붙여요. 서명 없이 만드는 설치 파일(ios.yml)에는 없어서
   앱이 알림을 "못 씀"으로 보여 주고 Apple 버튼도 숨겨요 (`Info.plist` `AnamStoreBuild`)
 

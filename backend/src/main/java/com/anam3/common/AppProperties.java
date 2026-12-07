@@ -47,8 +47,12 @@ public record AppProperties(Jwt jwt, Owner owner, Kakao kakao, Mail mail, Cors c
     public record Push(String firebaseServiceAccount, Boolean reminders) {
     }
 
-    /** 스토어 심사용 계정 (이메일 + 비밀번호 로그인). 둘 다 있을 때만 서버가 시작하면서 만든다 */
-    public record Review(String email, String password) {
+    /**
+     * 스토어 심사용 계정 (이메일 + 비밀번호 로그인). 둘 다 있을 때만 서버가 시작하면서 만든다.
+     * code: 심사관이 Apple 로 로그인한 뒤 학교 이메일 칸에 이 계정 메일을 넣으면 메일 없이 통과하는 인증코드 (숫자 6자리,
+     * 없으면 비밀번호에서 만든다 — {@link AppProperties#reviewCode()})
+     */
+    public record Review(String email, String password, String code) {
     }
 
     /** 안드로이드 앱 링크(공유 링크를 앱으로 열기) 확인용: 앱 패키지와 서명 인증서 SHA-256 지문 */
@@ -110,6 +114,34 @@ public record AppProperties(Jwt jwt, Owner owner, Kakao kakao, Mail mail, Cors c
 
     public String reviewPassword() {
         return review == null || review.password() == null || review.password().isBlank() ? null : review.password();
+    }
+
+    /**
+     * 심사관용 고정 인증코드 (심사용 계정이 없으면 null — 쓰지 않는다). REVIEW_CODE(숫자 6자리)를 넣지 않았으면
+     * 심사용 비밀번호의 SHA-256 앞 4바이트로 만든 숫자 6자리 — 비밀번호를 아는 사람(심사 메모)만 안다
+     */
+    public String reviewCode() {
+        String password = reviewPassword();
+        if (reviewEmail() == null || password == null) {
+            return null;
+        }
+        if (!isBlank(review.code())) {
+            String code = review.code().strip();
+            return code.matches("\\d{6}") ? code : null;
+        }
+        try {
+            byte[] hash = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(password.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            int n = java.nio.ByteBuffer.wrap(hash).getInt() & Integer.MAX_VALUE;
+            return String.format(Locale.ROOT, "%06d", n % 1_000_000);
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** 심사관용 고정 인증코드로 통과하는 메일인지 (심사용 계정 메일 + 코드가 있을 때만) */
+    public boolean isReviewCodeEmail(String email) {
+        return email != null && reviewCode() != null && email.equals(reviewEmail());
     }
 
     public String appleBundleId() {

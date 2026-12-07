@@ -18,6 +18,7 @@ Render 서비스는 [`render.yaml`](../render.yaml)로 만들어지고, `main`�
 | `KAKAO_JS_KEY` | (선택) 카카오 디벨로퍼스 > 앱 > 플랫폼 키 > JavaScript 키. 웹의 "카카오톡으로 보내기"에 써요. 같은 화면의 JavaScript SDK 도메인과 앱 설정 > 제품 링크 관리 > 웹 도메인에 `https://anam3.onrender.com` 을 등록해야 동작해요. 비우면 그 버튼만 숨겨요 |
 | `FIREBASE_SERVICE_ACCOUNT` | (앱) Firebase 서비스 계정 키 JSON. 없으면 앱 푸시를 보내지 않고 로그만 남겨요 |
 | `REVIEW_EMAIL` / `REVIEW_PASSWORD` | (앱) 스토어 심사용 계정. 둘 다 넣으면 서버가 시작할 때 만들어요 |
+| `REVIEW_CODE` | (아이폰 앱, 넣지 않아도 됨) 심사관이 Apple 로그인 뒤 학교 메일 칸에 `REVIEW_EMAIL` 을 넣으면 메일 없이 통과하는 인증코드 6자리. 없으면 `REVIEW_PASSWORD` 의 SHA-256 앞 4바이트 % 1000000 으로 만들어요. 심사 메모에 적어 줘요 |
 | `APPLE_TEAM_ID` / `APPLE_KEY_ID` / `APPLE_PRIVATE_KEY` | (아이폰) 푸시와 Apple 로그인을 켠 Apple 개발자 키 (.p8 내용 그대로). 없으면 아이폰 푸시는 로그만 남고, Apple 로그인 탈퇴 때 연결을 풀지 못해요 ([ios-release.md](ios-release.md)) |
 | `R2_ACCOUNT_ID` / `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` / `R2_BUCKET` | 톡방·추억 사진 저장소 (Cloudflare R2). 넷 다 넣어야 써요. 버킷은 비공개, CORS에 사이트 주소의 PUT·GET 허용, 수명 규칙으로 `chat/` 아래를 30일 뒤 삭제 |
 | `SCHOOL_TEST_PASSWORD` | (선택) 8자 이상이면 학교마다 시험 계정(`ku@test.anam3` 등)을 만들어요. 이메일 로그인으로 들어가요 |

@@ -38,7 +38,7 @@ class ReviewerBootstrapTest extends ApiTestSupport {
 
     private void startWith(String email, String password) {
         AppProperties withReview = new AppProperties(props.jwt(), props.owner(), props.kakao(), props.mail(),
-                props.cors(), props.support(), props.push(), new AppProperties.Review(email, password),
+                props.cors(), props.support(), props.push(), new AppProperties.Review(email, password, null),
                 props.android(), props.apple());
         new TransactionTemplate(transactionManager).executeWithoutResult(status ->
                 new ReviewerBootstrap(withReview, members, schools, departments, clock).run(null));

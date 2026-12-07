@@ -50,7 +50,17 @@ function SlowNote() {
   return <p className="mb-4 rounded-xl bg-surface-2 px-4 py-3 text-sm text-ink-2">서버를 깨우는 중이에요. 최대 1분 걸릴 수 있어요</p>
 }
 
-function AuthFrame({ children, step, secondStep = '이름·기수·학과' }: { children: ReactNode; step?: 1 | 2; secondStep?: string }) {
+function AuthFrame({
+  children,
+  step,
+  firstStep = '학교 이메일 인증',
+  secondStep = '이름·기수·학과',
+}: {
+  children: ReactNode
+  step?: 1 | 2
+  firstStep?: string
+  secondStep?: string
+}) {
   return (
     <div className="min-h-dvh bg-bg">
       <header className="bg-board pt-[env(safe-area-inset-top)]">
@@ -63,7 +73,7 @@ function AuthFrame({ children, step, secondStep = '이름·기수·학과' }: { 
         <SlowNote />
         {step && (
           <ol className="mb-5 flex items-center gap-2 text-sm font-semibold" aria-label="가입 단계">
-            <StepDot n={1} label="학교 이메일 인증" active={step === 1} done={step > 1} />
+            <StepDot n={1} label={firstStep} active={step === 1} done={step > 1} />
             <span aria-hidden className="h-0.5 w-6 rounded bg-line-strong" />
             <StepDot n={2} label={secondStep} active={step === 2} done={false} />
           </ol>
@@ -341,9 +351,12 @@ function AuthFlow({ progress, onProgress }: { progress: SignupProgress; onProgre
       </AuthFrame>
     )
   }
+  // Apple 로 시작: 학교 메일은 재학 확인용 · Apple 이 이름을 알려 줬으면 이름은 묻지 않는다
+  const firstStep = progress.via === 'apple' ? '재학 인증' : undefined
+  const profileStep = progress.via === 'apple' && progress.appleName ? '기수·학과' : undefined
   if (!progress.email) {
     return (
-      <AuthFrame step={1} secondStep={progress.purpose === 'password' ? '새 비밀번호' : '이름·기수·학과'}>
+      <AuthFrame step={1} firstStep={firstStep} secondStep={progress.purpose === 'password' ? '새 비밀번호' : profileStep}>
         <EmailStep
           progress={progress}
           onVerified={(next) => {
@@ -359,7 +372,7 @@ function AuthFlow({ progress, onProgress }: { progress: SignupProgress; onProgre
       <PasswordStep progress={progress} />
     </AuthFrame>
   ) : (
-    <AuthFrame step={2}>
+    <AuthFrame step={2} firstStep={firstStep} secondStep={profileStep}>
       <ProfileStep progress={progress} />
     </AuthFrame>
   )
@@ -375,6 +388,12 @@ function emailStepTitle(progress: SignupProgress) {
   }
   if (progress.via === 'email') {
     return { title: '학교 메일로 가입해요', sub: '원우 확인용이에요. 이메일은 남에게 안 보여요.' }
+  }
+  if (progress.via === 'apple') {
+    return {
+      title: '대학원 재학만 확인할게요',
+      sub: '안암3교시는 대학원 원우만 쓸 수 있어요. 학교 메일로 한 번만 확인하고, 메일은 남에게 안 보여요.',
+    }
   }
   return { title: '학교 이메일로 한 번만 인증해요', sub: '원우 확인용이에요. 이메일은 남에게 안 보여요.' }
 }
@@ -786,7 +805,9 @@ function ProfileStep({ progress }: { progress: SignupProgress }) {
   const byEmail = progress.via === 'email'
   /** 예전 계정 잇기는 카카오로 시작했을 때만 (이메일 · Apple 로 시작하면 안내만) */
   const byKakao = progress.via !== 'email' && progress.via !== 'apple'
-  const [name, setName] = useState('')
+  /** Apple 이 알려 준 이름 — 다시 묻지 않고 그대로 가입한다 */
+  const appleName = progress.via === 'apple' ? (progress.appleName ?? null) : null
+  const [name, setName] = useState(appleName ?? '')
   const [cohort, setCohort] = useState('')
   const [departmentId, setDepartmentId] = useState<number | null>(null)
   const [password, setPassword] = useState('')
@@ -861,19 +882,27 @@ function ProfileStep({ progress }: { progress: SignupProgress }) {
         </p>
       )}
       <form onSubmit={submit} className="flex flex-col gap-5" noValidate>
-        <Field label="이름" hint="실명으로 (한글·영문 2~20자) · 성사된 3교시 참여자에게만 보여요">
-          {({ id, describedBy }) => (
-            <input
-              id={id}
-              aria-describedby={describedBy}
-              className={inputClass}
-              autoComplete="name"
-              maxLength={20}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-          )}
-        </Field>
+        {appleName ? (
+          <div className="flex flex-col gap-2">
+            <p className="text-[15px] font-semibold text-ink">이름</p>
+            <p className="text-base font-semibold text-ink">{appleName}</p>
+            <p className="text-sm leading-relaxed text-ink-3">Apple 계정 이름으로 가입해요 · 성사된 3교시 참여자에게만 보여요</p>
+          </div>
+        ) : (
+          <Field label="이름" hint="실명으로 (한글·영문 2~20자) · 성사된 3교시 참여자에게만 보여요">
+            {({ id, describedBy }) => (
+              <input
+                id={id}
+                aria-describedby={describedBy}
+                className={inputClass}
+                autoComplete="name"
+                maxLength={20}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
+            )}
+          </Field>
+        )}
         <AffiliationFields
           schoolId={progress.schoolId}
           cohort={cohort}

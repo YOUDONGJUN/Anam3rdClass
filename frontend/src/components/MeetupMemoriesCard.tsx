@@ -33,7 +33,8 @@ export function MeetupMemoriesCard({ m, now }: { m: MeetupDetail; now: Date }) {
         <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent-ink">
           <Camera className="size-5" aria-hidden />
         </span>
-        <div className="min-w-0 flex-1">
+        {/* 폰에서는 글이 너무 좁아지지 않게 단추를 아래 줄로 내린다 (글 칸 최소 12rem) */}
+        <div className="min-w-0 flex-1 basis-48">
           <h2 id="memories-title" className="text-[16px] font-extrabold text-ink">
             추억 {data.items.length > 0 && <span className="tabular text-accent-ink">{data.items.length}</span>}
           </h2>
@@ -46,7 +47,7 @@ export function MeetupMemoriesCard({ m, now }: { m: MeetupDetail; now: Date }) {
           </p>
         </div>
         {data.canAdd && data.photosLeft > 0 && (
-          <Button onClick={() => setComposing(true)}>
+          <Button className="grow sm:grow-0" onClick={() => setComposing(true)}>
             <ImagePlus className="size-4" aria-hidden />
             추억 남기기
           </Button>

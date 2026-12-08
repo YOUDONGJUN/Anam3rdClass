@@ -187,7 +187,7 @@ export function AppShell() {
         {/* 모바일: 상단 안내판 + 6호선 띠. 오른쪽은 공지 · 랭킹 · (교수·대학원장) 관리 · 알림 — 로그아웃은 잘못 누르기 쉬워 내 정보에만 */}
         <header className={`sticky top-0 z-30 bg-board pt-[env(safe-area-inset-top)] lg:hidden ${chat ? 'hidden' : ''}`}>
           <div className="flex h-14 items-center justify-between gap-3 px-4">
-            <Brand />
+            <Brand tight={staff} />
             {member && (
               <nav aria-label="바로가기" className="-mr-2 flex shrink-0 items-center gap-0.5">
                 <HeaderLink item={notices} />

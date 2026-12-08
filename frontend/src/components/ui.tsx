@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import { CircleAlert, LoaderCircle, RefreshCw } from 'lucide-react'
 import { buttonClass, type ButtonSize, type ButtonVariant } from './styles'
 import { tabKeys } from '../lib/tabKeys'
@@ -105,8 +105,35 @@ interface SegmentedProps<T extends string> {
   label: string
 }
 
+/** 가로로 넘기는 탭에서 더 있는 쪽을 흐리게 (잘린 줄 모르고 끝인 줄 알지 않게) */
+const FADE = {
+  none: undefined,
+  right: 'linear-gradient(to right, #000 calc(100% - 28px), transparent)',
+  left: 'linear-gradient(to right, transparent, #000 28px)',
+  both: 'linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent)',
+} as const
+
 export function Segmented<T extends string>({ value, onChange, options, label }: SegmentedProps<T>) {
   const listRef = useRef<HTMLDivElement>(null)
+  const [fade, setFade] = useState<keyof typeof FADE>('none')
+  const labels = options.map((o) => o.label).join()
+  useEffect(() => {
+    const list = listRef.current
+    if (!list || typeof ResizeObserver === 'undefined') return
+    const update = () => {
+      const left = list.scrollLeft > 2
+      const right = list.scrollWidth - list.clientWidth - list.scrollLeft > 2
+      setFade(left && right ? 'both' : left ? 'left' : right ? 'right' : 'none')
+    }
+    // 처음 한 번은 관찰을 시작할 때 불린다
+    const observer = new ResizeObserver(update)
+    observer.observe(list)
+    list.addEventListener('scroll', update, { passive: true })
+    return () => {
+      observer.disconnect()
+      list.removeEventListener('scroll', update)
+    }
+  }, [labels])
   // 고른 탭이 가로 스크롤 밖에 있으면 보이게 민다 (관리 '기록'처럼 끝에 있는 탭을 주소로 열었을 때)
   useEffect(() => {
     const list = listRef.current
@@ -125,6 +152,7 @@ export function Segmented<T extends string>({ value, onChange, options, label }:
       aria-label={label}
       onKeyDown={(e) => tabKeys(e, options.map((o) => o.value), value, onChange)}
       className="relative inline-flex max-w-full overflow-x-auto rounded-xl bg-surface-2 p-1 pb-1.5 shadow-[inset_0_1px_2px_rgb(0_0_0/0.1)]"
+      style={{ maskImage: FADE[fade], WebkitMaskImage: FADE[fade] }}
     >
       {options.map((o) => {
         const active = o.value === value

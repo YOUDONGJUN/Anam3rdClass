@@ -38,7 +38,8 @@ export function signupMissing(v: SignupValues): SignupField[] {
 }
 
 export function signupMissingText(missing: SignupField[]): string {
-  return `아직 안 채운 칸이 있어요: ${missing.map((f) => LABELS[f]).join(' · ')}`
+  // "·" 앞은 붙는 띄어쓰기: 줄이 "·"로 시작하지 않게
+  return `아직 안 채운 칸이 있어요: ${missing.map((f) => LABELS[f]).join(' · ')}`
 }
 
 const FIELD_ERRORS: Record<SignupField, string> = {

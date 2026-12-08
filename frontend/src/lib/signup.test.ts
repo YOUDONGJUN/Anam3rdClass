@@ -21,7 +21,7 @@ describe('가입 버튼: 빠진 칸 알려 주기', () => {
     expect(signupMissing({ ...filled, password: 'abcd1234', confirm: '' })).toEqual(['password-confirm'])
   })
   it('안내 문구와 칸 찾기', () => {
-    expect(signupMissingText(['cohort', 'agree'])).toBe('아직 안 채운 칸이 있어요: 기수 · 약관 동의')
+    expect(signupMissingText(['cohort', 'agree'])).toBe('아직 안 채운 칸이 있어요: 기수 · 약관 동의')
     expect(signupFieldSelector('department')).toBe('[name="department"]')
     expect(signupFieldSelector('agree')).toBe('#agree-terms')
   })

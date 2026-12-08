@@ -1,20 +1,10 @@
-import { expect, test, type Page } from '@playwright/test'
-import { kstInput, loginAs, newUser, watchErrors } from './helpers'
+import { expect, test } from '@playwright/test'
+import { acceptConfirms, closeFeedbackWhenShown, kstInput, loginAs, newUser, watchErrors } from './helpers'
 
 // 핵심 흐름: 3교시 열기(마실 것 꼭 고르기) → 참여 전 질문 · 답 → 참여 → 톡방 @멘션 · 투표 → 손들기
 
-/** "어제 3교시 후기" 창은 늦게 뜰 수 있다 · 성사되면 이름 공개 창이 뜬다 — 뜨면 언제든 닫는다 */
-async function closeFeedbackWhenShown(page: Page) {
-  await page.addLocatorHandler(page.locator('dialog[open][aria-labelledby="feedback-title"]'), async (sheet) => {
-    await sheet.getByRole('button', { name: '닫기' }).first().click()
-  })
-  await page.addLocatorHandler(page.locator('dialog[open][aria-labelledby="reveal-title"]'), async (reveal) => {
-    await reveal.getByRole('button', { name: '닫기' }).click()
-  })
-}
-
 test('3교시를 열고 묻고 참여해서 톡방에서 부르고 투표한다', async ({ page, browser }) => {
-  page.on('dialog', (d) => void d.accept())
+  await acceptConfirms(page)
   const errors = watchErrors(page)
   await closeFeedbackWhenShown(page)
   const { token } = await loginAs(page, { name: '김고대' })
@@ -55,8 +45,8 @@ test('3교시를 열고 묻고 참여해서 톡방에서 부르고 투표한다'
   await page.reload()
   await expect(page.getByRole('heading', { name: title })).toBeVisible()
   await expect(page.getByRole('dialog', { name: '3교시를 열었어요!' })).toHaveCount(0)
-  // 상세의 "공유"도 같은 창
-  await page.getByRole('button', { name: '공유', exact: true }).click()
+  // 아직 혼자인 연 사람: 상세의 큰 버튼 "단톡방에 알리기"도 같은 창
+  await page.getByRole('button', { name: '단톡방에 알리기', exact: true }).click()
   const share = page.getByRole('dialog', { name: '단톡방에 알리기' })
   await expect(share.getByText(new RegExp(`^\\[.+\\] ${title}$`))).toBeVisible()
   await share.getByRole('button', { name: '닫기' }).click()
@@ -64,7 +54,7 @@ test('3교시를 열고 묻고 참여해서 톡방에서 부르고 투표한다'
 
   // ---- 참여 전 질문 ----
   const guest = await newUser(browser, '박호랑')
-  guest.page.on('dialog', (d) => void d.accept())
+  await acceptConfirms(guest.page)
   await closeFeedbackWhenShown(guest.page)
   await guest.page.goto(meetupPath)
   await guest.page.locator('#ask').fill('늦게 가도 돼요?')

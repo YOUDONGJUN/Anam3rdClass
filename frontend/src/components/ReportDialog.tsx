@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Ban, Flag, X } from 'lucide-react'
 import { useBlock, useReport } from '../api/queries'
 import type { ReportReason, ReportTarget } from '../api/types'
@@ -6,6 +6,7 @@ import { REPORT_REASONS } from '../lib/report'
 import { Button, FormError } from './ui'
 import { inputClass } from './styles'
 import { useToast } from './toastContext'
+import { useConfirm } from './confirmContext'
 
 export interface ReportTargetInfo {
   type: ReportTarget
@@ -30,19 +31,17 @@ export function ReportDialog({
   target,
   onClose,
   onReported,
-  hostTools,
 }: {
   target: ReportTargetInfo
   onClose: () => void
   /** 신고나 차단을 마쳤을 때 (닫기만 했을 때는 부르지 않는다) */
   onReported?: () => void
-  /** 연 사람 메뉴 (내보내기 · 연 사람 넘기기). close 를 받아 일을 마치면 창을 닫는다 */
-  hostTools?: (close: () => void) => ReactNode
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const report = useReport()
   const block = useBlock()
   const toast = useToast()
+  const confirm = useConfirm()
   const [reason, setReason] = useState<ReportReason | null>(null)
   const [detail, setDetail] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -57,11 +56,6 @@ export function ReportDialog({
     ref.current?.close()
   }
 
-  // 연 사람 메뉴로 일을 마치면 창을 닫는다 (그리는 중에 창을 건드리지 않게 상태로 넘긴다)
-  const [finished, setFinished] = useState(false)
-  useEffect(() => {
-    if (finished) ref.current?.close()
-  }, [finished])
 
   function submit(e: FormEvent) {
     e.preventDefault()
@@ -88,8 +82,18 @@ export function ReportDialog({
     )
   }
 
-  function doBlock() {
-    if (!window.confirm('차단할까요?\n\n• 서로가 연 3교시가 안 보여요\n• 서로의 3교시에 참여할 수 없어요')) return
+  async function doBlock() {
+    const ok = await confirm({
+      title: '차단할까요?',
+      body: [
+        '서로가 연 3교시가 안 보여요',
+        '서로의 3교시에 참여할 수 없어요',
+        '지금 함께하는 3교시는 마감 뒤라도 모임 전까지 나갈 수 있어요',
+      ],
+      confirmLabel: '차단',
+      danger: true,
+    })
+    if (!ok) return
     setError(null)
     block.mutate({ ref: target.id, left: target.left, chat: target.chat }, {
       onSuccess: () => {
@@ -126,12 +130,6 @@ export function ReportDialog({
       </div>
 
       <form onSubmit={submit} className="flex flex-col gap-4 px-5 py-5" noValidate>
-        {hostTools && (
-          <div className="flex flex-col gap-2 border-b border-line pb-5">
-            <p className="text-[15px] font-bold">연 사람 메뉴</p>
-            {hostTools(() => setFinished(true))}
-          </div>
-        )}
         <fieldset>
           <legend className="mb-2 text-[15px] font-bold">어떤 문제가 있나요?</legend>
           <div className="grid grid-cols-2 gap-2">
@@ -186,7 +184,7 @@ export function ReportDialog({
             <p className="text-sm leading-relaxed text-ink-2">
               서로의 3교시가 안 보이고 참여도 못 해요. 상대는 몰라요.
             </p>
-            <Button variant="secondary" loading={block.isPending} onClick={doBlock}>
+            <Button variant="secondary" loading={block.isPending} onClick={() => void doBlock()}>
               <Ban className="size-4" aria-hidden />
               이 사람 차단
             </Button>

@@ -34,6 +34,10 @@ public final class SettlementDtos {
     public record SentRequest(@NotNull(message = "보냈는지 골라 주세요") Boolean sent) {
     }
 
+    /** 저절로 다시 알리기 켜고 끄기 */
+    public record AutoRemindRequest(@NotNull(message = "켤지 골라 주세요") Boolean on) {
+    }
+
     /** 한 사람 몫 */
     public record ShareView(PersonView person, boolean sent, Instant sentAt) {
     }
@@ -59,7 +63,13 @@ public final class SettlementDtos {
             /** 다시 알리기를 할 수 있는 때 (계산한 사람, 안 끝났을 때만) */
             Instant remindableAt,
             boolean done,
-            Instant createdAt) {
+            Instant createdAt,
+            /** 저절로 다시 알리기를 켜 두었는지 (계산한 사람에게만 의미가 있다) */
+            boolean autoRemind,
+            /** 저절로 다시 알릴 때 (계산한 사람, 켜 두었고 아직 안 했고 안 끝났을 때만. 밤이면 아침 8시에 간다) */
+            Instant autoRemindAt,
+            /** 탈퇴로 닫힌 정산 (계산한 원우가 탈퇴했거나 보낼 원우가 모두 탈퇴했다) — 보기만 한다 */
+            boolean closed) {
     }
 
     /** 3교시 상세에 붙는 정산 칸 */

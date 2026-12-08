@@ -45,6 +45,7 @@ public class AccountService {
     private final MeetupWaitRepository waits;
     private final SchoolService schoolService;
     private final MemoryService memories;
+    private final com.anam3.settlement.SettlementService settlements;
     private final ChatService chat;
     private final JwtService jwt;
     private final AppleClient apple;
@@ -55,8 +56,9 @@ public class AccountService {
 
     public AccountService(MemberRepository members, MeetupRepository meetups, ParticipationRepository participations,
             MemberBlockRepository blocks, PushService push, PushNotifier notifier, MeetupWaitRepository waits,
-            SchoolService schoolService, MemoryService memories, ChatService chat, JwtService jwt, AppleClient apple,
-            Clock clock) {
+            SchoolService schoolService, MemoryService memories, com.anam3.settlement.SettlementService settlements,
+            ChatService chat, JwtService jwt, AppleClient apple, Clock clock) {
+        this.settlements = settlements;
         this.chat = chat;
         this.apple = apple;
         this.jwt = jwt;
@@ -171,8 +173,9 @@ public class AccountService {
     /**
      * 탈퇴. 바로 처리하고 되돌릴 수 없다.
      * <ul>
-     *   <li>내가 연, 아직 모이기 전인 3교시는 취소한다</li>
-     *   <li>아직 모집 중인 3교시에서는 빠진다 (인원도 줄어든다). 이미 성사·지난 3교시에는 "탈퇴한 원우"로 남는다</li>
+     *   <li>내가 연, 아직 모이기 전인 3교시는 먼저 참여한 원우에게 넘기거나(혼자면) 취소한다</li>
+     *   <li>아직 모이기 전인 3교시에서는 빠진다 (인원도 줄어든다). 이미 지난 3교시에는 "탈퇴한 원우"로 남는다</li>
+     *   <li>내가 계산한, 안 끝난 정산은 닫고 내가 안 보낸 몫은 뺀다 (SettlementService.releaseFor)</li>
      *   <li>차단 기록을 지우고, 이름·이메일·카카오 연결·학과·송금 링크를 지운다. 같은 카카오·학교 이메일로 다시 가입할 수 있다</li>
      *   <li>정산 기록에는 "탈퇴한 원우"로 남는다</li>
      *   <li>Apple 로 로그인했으면 커밋 뒤 이 앱과 Apple 계정의 연결을 푼다 (App Store 심사 지침)</li>
@@ -193,6 +196,7 @@ public class AccountService {
         }
         Instant now = clock.instant();
         releaseOpenMeetups(member, now);
+        settlements.releaseFor(member.getId()); // 내가 계산한 안 끝난 정산은 닫고, 내가 안 보낸 몫은 뺀다
         blocks.deleteAllOf(member.getId());
         memories.forgetMember(member.getId()); // 올린 추억 사진도 지운다 (얼굴이 나온 사진이라)
         push.forget(member.getId()); // 이 사람 폰으로 더는 알림을 보내지 않는다
@@ -217,41 +221,68 @@ public class AccountService {
     }
 
     /**
-     * 탈퇴·이용 제한 때: 내가 연, 아직 모이기 전인 3교시는 취소하고, 아직 모집 중인 남의 3교시에서는 빠진다.
+     * 탈퇴·이용 제한 때: 내가 연, 아직 모이기 전인 3교시는 함께하는 다른 원우가 있으면 가장 먼저 참여한 원우에게 연 사람을
+     * 넘기고 나는 빠진다 (남은 원우의 3교시가 통째로 사라지지 않게). 넘길 원우가 없거나 무산된 3교시는 취소한다.
+     * 아직 모이기 전인 남의 3교시에서는 빠진다.
      * 참여 인원은 3교시를 잠근 뒤 새로 읽은 값에서 줄인다 (그 사이 다른 사람이 참여해도 숫자가 어긋나지 않게).
      * 빠져서 정원이 찬 3교시에 자리가 나면 기다리던 사람에게 알린다. 이 사람의 빈자리 대기는 지운다.
      */
     public void releaseOpenMeetups(Member member, Instant now) {
         waits.deleteAllOfMember(member.getId());
         for (Long meetupId : meetups.findOpenHostedIds(member.getId(), now)) {
-            // 참여·수정과 겹치지 않게 잠그고 새로 읽은 뒤 취소한다 (그 사이 연 사람이 직접 취소했으면 건너뛴다)
+            // 참여·수정과 겹치지 않게 잠그고 새로 읽는다 (그 사이 연 사람이 직접 취소했으면 건너뛴다)
             Meetup locked = meetups.findByIdForUpdate(meetupId).orElseThrow();
             if (locked.isCanceled()) {
                 continue;
             }
-            locked.cancel(now);
-            notifier.canceled(locked, participations.findMemberIds(locked.getId()), member.getId(), false);
+            Member next = locked.isOpenAt(now) ? successor(locked, member.getId(), now) : null;
+            if (next == null) {
+                locked.cancel(now);
+                // 빈자리를 기다리던 원우도 취소를 알아야 한다 (MeetupService.cancel 과 같다)
+                List<Long> people = new java.util.ArrayList<>(participations.findMemberIds(meetupId));
+                people.addAll(waits.findMemberIds(meetupId));
+                waits.deleteByMeetupId(meetupId);
+                notifier.canceled(locked, people, member.getId(), false, false);
+                continue;
+            }
+            locked.changeHost(next, now);
+            chat.hostChanged(locked, next.getId());
+            leave(locked, member.getId(), now, false);
+            notifier.hostChanged(locked, member.getId(), member.getId(), PushNotifier.HostChange.HOST_GONE);
         }
         for (Long meetupId : participations.findOpenJoinedMeetupIds(member.getId(), now)) {
             Meetup locked = meetups.findByIdForUpdate(meetupId).orElseThrow();
             if (locked.isCanceled() || !now.isBefore(locked.getMeetAt())) {
                 continue; // 이미 모였거나 취소된 3교시의 기록은 그대로 둔다
             }
-            // 모이기 전이면 성사·마감 뒤라도 자리를 비운다 (못 올 사람이 정원을 차지하지 않게)
-            boolean closed = !locked.isRecruitingAt(now);
-            participations.findByMeetupIdAndMemberId(meetupId, member.getId()).ifPresent(p -> {
-                boolean wasFull = locked.isFull();
-                participations.delete(p);
-                locked.removeParticipant();
-                chat.left(locked, member.getId());
-                if (closed) {
-                    notifier.left(locked); // 성사 뒤 빠졌으니 연 사람이 알아야 한다
-                }
-                if (wasFull && locked.isJoinableAt(now)) {
-                    notifier.spotOpened(locked, waits.findMemberIds(meetupId));
-                }
-            });
+            // 모이기 전이면 성사·마감 뒤라도 자리를 비운다 (못 올 사람이 정원을 차지하지 않게). 성사 뒤 빠졌으면 연 사람에게 알린다
+            leave(locked, member.getId(), now, !locked.isRecruitingAt(now));
         }
+    }
+
+    /** 연 사람 자리를 넘겨받을 원우: 가장 먼저 참여한, 지금 쓸 수 있는(탈퇴·정지 아닌) 원우. 없으면 null */
+    private Member successor(Meetup meetup, Long hostId, Instant now) {
+        return participations.findWithMember(meetup.getId()).stream()
+                .map(com.anam3.meetup.Participation::getMember)
+                .filter(m -> !m.getId().equals(hostId) && m.isActive() && !m.isSuspendedAt(now))
+                .findFirst()
+                .orElse(null);
+    }
+
+    /** 이 원우를 3교시에서 뺀다 (잠근 3교시). 정원이 찼다가 자리가 나면 기다리던 원우에게 알린다 */
+    private void leave(Meetup locked, Long memberId, Instant now, boolean tellHost) {
+        participations.findByMeetupIdAndMemberId(locked.getId(), memberId).ifPresent(p -> {
+            boolean wasFull = locked.isFull();
+            participations.delete(p);
+            locked.removeParticipant();
+            chat.left(locked, memberId);
+            if (tellHost) {
+                notifier.left(locked);
+            }
+            if (wasFull && locked.isJoinableAt(now)) {
+                notifier.spotOpened(locked, waits.findMemberIds(locked.getId()));
+            }
+        });
     }
 
     private Member load(LoginMember viewer) {

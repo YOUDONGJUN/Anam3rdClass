@@ -326,10 +326,11 @@ class PushApiTest extends ApiTestSupport {
         assertThat(last("horang-phone").body()).isEqualTo(confirmed.body());
         assertThat(pushes.to("host-phone")).isEmpty(); // 확정한 본인에게는 안 보낸다
 
-        // 무산된 3교시를 되살리면 "다시 진행해요"
+        // 무산된 3교시를 되살리면 "다시 진행해요" — 묻지 않고 되살렸으니 못 가면 나갈 수 있다고 알린다
         clock.advance(Duration.ofMinutes(90));
         post("/api/meetups/" + revive + "/confirm", host, null).andExpect(status().isOk());
-        assertThat(last("horang-phone").body()).isEqualTo("다시 진행해요! 2명으로 확정했어요 · 참여자 실명과 단톡방이 공개됐어요");
+        assertThat(last("horang-phone").body())
+                .isEqualTo("다시 진행해요! 2명으로 확정했어요 · 실명이 공개됐어요. 못 가면 모임 전에 나가 주세요");
     }
 
     @Test

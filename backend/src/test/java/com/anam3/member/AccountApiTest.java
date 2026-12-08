@@ -29,9 +29,12 @@ class AccountApiTest extends ApiTestSupport {
 
         delete("/api/me", godae).andExpect(status().isNoContent());
 
-        // 토큰은 바로 무효, 내가 연 3교시는 취소, 참여 중이던 3교시에서는 빠진다
+        // 토큰은 바로 무효, 내가 연 3교시는 먼저 참여한 원우에게 넘어가고, 참여 중이던 3교시에서는 빠진다
         get("/api/me", godae).andExpect(status().isUnauthorized());
-        get("/api/meetups/" + mine, horang).andExpect(jsonPath("$.status").value("CANCELED"));
+        get("/api/meetups/" + mine, horang)
+                .andExpect(jsonPath("$.status").value("RECRUITING"))
+                .andExpect(jsonPath("$.hosting").value(true))
+                .andExpect(jsonPath("$.participantCount").value(1));
         get("/api/meetups/" + horangs, horang)
                 .andExpect(jsonPath("$.participantCount").value(1))
                 .andExpect(jsonPath("$.participants[*].name", contains("박호랑")));

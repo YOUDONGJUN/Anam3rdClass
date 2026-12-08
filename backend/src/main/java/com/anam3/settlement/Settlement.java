@@ -69,6 +69,18 @@ public class Settlement {
     @Column(name = "done_pending", nullable = false)
     private boolean donePending;
 
+    /** 만든 지 3일이 지나도 안 보낸 원우가 있으면 한 번 저절로 다시 알린다 (계산한 원우가 끌 수 있다) */
+    @Column(name = "auto_remind", nullable = false)
+    private boolean autoRemind;
+
+    /** 저절로 다시 알린 때 (한 번만) */
+    @Column(name = "auto_reminded_at")
+    private Instant autoRemindedAt;
+
+    /** 닫힌 때: 계산한 원우가 탈퇴했거나 보낼 원우가 모두 탈퇴했다 (기록은 남고, 더는 보내거나 알리지 않는다) */
+    @Column(name = "closed_at")
+    private Instant closedAt;
+
     protected Settlement() {
     }
 
@@ -77,6 +89,7 @@ public class Settlement {
         this.payer = payer;
         this.createdAt = now;
         this.remindedAt = now;
+        this.autoRemind = true;
         change(total, headcount, now);
     }
 
@@ -96,6 +109,36 @@ public class Settlement {
     /** 요청·다시 알리기를 했다 (다시 알리기는 이때부터 하루 뒤에) */
     public void reminded(Instant now) {
         this.remindedAt = now;
+    }
+
+    /** 탈퇴로 닫는다 (미뤄 둔 알림도 보내지 않는다) */
+    public void close(Instant now) {
+        this.closedAt = now;
+        this.requestPending = false;
+        this.donePending = false;
+    }
+
+    public boolean isClosed() {
+        return closedAt != null;
+    }
+
+    /** 저절로 다시 알렸다 (한 번만) */
+    public void autoReminded(Instant now) {
+        this.autoRemindedAt = now;
+        this.remindedAt = now;
+    }
+
+    /** 저절로 다시 알리기 켜고 끄기 */
+    public void changeAutoRemind(boolean on) {
+        this.autoRemind = on;
+    }
+
+    public boolean isAutoRemind() {
+        return autoRemind;
+    }
+
+    public Instant getAutoRemindedAt() {
+        return autoRemindedAt;
     }
 
     /** 밤이라 요청·다시 알리기 알림을 아침 8시로 미룬다 (PushNotifier.announceHeld 가 보낸다) */

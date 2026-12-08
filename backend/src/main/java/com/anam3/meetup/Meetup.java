@@ -145,6 +145,13 @@ public class Meetup {
     @Column(name = "series_id")
     private Long seriesId;
 
+    /**
+     * 연 사람이 참여자가 있는 3교시의 모임 시간을 옮겼거나 무산된 3교시를 되살렸다: 참여자는 모임 전까지 나갈 수 있고,
+     * 그렇게 나가도 '성사 뒤 나간 횟수'에 세지 않는다 (약속이 바뀌었으니)
+     */
+    @Column(name = "leave_reopened", nullable = false)
+    private boolean leaveReopened;
+
     protected Meetup() {
     }
 
@@ -204,6 +211,27 @@ public class Meetup {
 
     public boolean isRecruitingAt(Instant now) {
         return !canceled && now.isBefore(deadlineAt) && now.isBefore(meetAt);
+    }
+
+    /**
+     * 참여자가 나갈 수 있는지 (연 사람은 나갈 수 없다 — MeetupService 가 먼저 본다). 모임 전이면서:
+     * 모집 중 · 무산됨(아직 성사 전이라 실명을 보지 않았다) · 연 사람이 시간을 옮기거나 되살림 ·
+     * avoiding(같은 3교시 원우를 차단·신고했다) 중 하나
+     */
+    public boolean isLeavableAt(Instant now, boolean avoiding) {
+        if (canceled || !now.isBefore(meetAt)) {
+            return false;
+        }
+        return isRecruitingAt(now) || !isReached() || leaveReopened || avoiding;
+    }
+
+    /** 연 사람이 약속(모임 시간)을 바꿨다: 참여자가 모임 전까지 나갈 수 있게 연다 */
+    public void reopenLeave() {
+        this.leaveReopened = true;
+    }
+
+    public boolean isLeaveReopened() {
+        return leaveReopened;
     }
 
     /**

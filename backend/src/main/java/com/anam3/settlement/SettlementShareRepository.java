@@ -20,10 +20,10 @@ public interface SettlementShareRepository extends JpaRepository<SettlementShare
     @Query("select sh.member.id from SettlementShare sh where sh.settlement.id = :settlementId and sh.sentAt is null")
     List<Long> findUnsentMemberIds(@Param("settlementId") Long settlementId);
 
-    /** 내가 보낼 정산: 아직 안 보냈고 정산이 안 끝난 것 (최근 3교시부터) */
+    /** 내가 보낼 정산: 아직 안 보냈고 정산이 안 끝났고 닫히지 않은 것 (최근 3교시부터) */
     @Query("""
             select sh from SettlementShare sh join fetch sh.settlement s join fetch s.meetup m join fetch s.payer
-            where sh.member.id = :memberId and sh.sentAt is null and s.doneAt is null
+            where sh.member.id = :memberId and sh.sentAt is null and s.doneAt is null and s.closedAt is null
             order by m.meetAt desc
             """)
     List<SettlementShare> findDueOf(@Param("memberId") Long memberId);

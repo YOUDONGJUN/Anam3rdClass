@@ -37,6 +37,23 @@ public interface SettlementRepository extends JpaRepository<Settlement, Long> {
             """)
     int releaseHeld(@Param("id") Long id);
 
+    /** 저절로 다시 알릴 정산: 안 끝났고, 켜 두었고, 아직 안 했고, createdBefore 전에 만들었고, remindedBefore 전에 마지막으로 알렸다 */
+    @Query("""
+            select s from Settlement s join fetch s.meetup join fetch s.payer
+            where s.doneAt is null and s.closedAt is null and s.autoRemind = true and s.autoRemindedAt is null
+              and s.createdAt <= :createdBefore and s.remindedAt <= :remindedBefore
+            order by s.id
+            """)
+    List<Settlement> findDueForAutoRemind(@Param("createdBefore") java.time.Instant createdBefore,
+            @Param("remindedBefore") java.time.Instant remindedBefore);
+
+    /** 이 원우가 계산한, 아직 안 끝난 정산 (탈퇴할 때 닫는다) */
+    @Query("""
+            select s from Settlement s join fetch s.meetup
+            where s.payer.id = :memberId and s.doneAt is null and s.closedAt is null
+            """)
+    List<Settlement> findOpenPaidBy(@Param("memberId") Long memberId);
+
     @Modifying
     @Query("delete from Settlement s where s.meetup.id = :meetupId")
     int deleteByMeetupId(@Param("meetupId") Long meetupId);

@@ -34,8 +34,9 @@ import com.anam3.settlement.SettlementDtos.SettlementInfo;
  * 연합이 아닌 3교시는 같은 학교 원우만 보고 참여한다. 연합 3교시는 다섯 학교 누구나 — 사람마다 학교 배지가 붙는다.
  *
  * <h3>관리</h3>
- * 수정은 개설자·대학원장, 취소는 개설자·그 학교 교수·대학원장.
- * (교수는 오픈채팅 링크를 볼 수 없어서 수정하면 링크가 지워지므로 수정은 막는다)
+ * 수정 · 취소 · 내보내기 · 연 사람 넘기기는 개설자 · 그 학교 교수 · 대학원장 (대학원장이 연 3교시는 대학원장만).
+ * 교수는 오픈채팅 링크를 볼 수 없어서, 교수가 고치면 링크는 그대로 둔다 (MeetupService.update).
+ * 교수·대학원장이 남의 3교시를 다루면 관리 기록에 남는다.
  * <p>
  * 실명은 서버에서 가려서 내려보낸다. 화면(JS)에서 가리면 개발자도구로 다 보이기 때문.
  */
@@ -81,18 +82,21 @@ public class MeetupMapper {
 
     /**
      * @param blocked 나와 연 사람 사이에 차단이 있으면 true — 참여 버튼을 감춘다
+     * @param avoiding 내가 같은 3교시 원우를 차단·신고했다 — 마감 뒤라도 모임 전까지 나갈 수 있다
      * @param feedback 후기를 받는 동안 함께한 사람에게만 (아니면 null)
      * @param wait 빈자리 대기
      * @param settlement 정산 (함께한 사람에게만)
      */
     public MeetupDetail toDetail(Meetup m, List<Participation> participations, LoginMember viewer, boolean blocked,
-            FeedbackPrompt feedback, WaitInfo wait, SettlementInfo settlement, List<PersonView> leftPeople, Instant now) {
+            boolean avoiding, FeedbackPrompt feedback, WaitInfo wait, SettlementInfo settlement,
+            List<PersonView> leftPeople, Instant now) {
         boolean joined = participations.stream().anyMatch(p -> p.getMember().getId().equals(viewer.id()));
         boolean hosting = m.isHostedBy(viewer.id());
         boolean revealed = canSeeRealNames(m, viewer, joined);
         boolean open = m.isOpenAt(now);
-        boolean canEdit = (hosting || viewer.isOwner()) && open;
         boolean canCancel = MeetupService.canModerate(m, viewer) && open;
+        boolean canEdit = canCancel;
+        boolean canLeave = joined && !hosting && m.isLeavableAt(now, avoiding);
         boolean canDelete = MeetupService.canDelete(m, viewer, now);
         boolean joinable = joinableBy(m, viewer, now) && !blocked;
         boolean hasOpenChat = m.getOpenChatUrl() != null && !m.getOpenChatUrl().isBlank();
@@ -118,7 +122,10 @@ public class MeetupMapper {
                 canEdit,
                 canCancel,
                 !joined && joinable,
-                joined && !hosting && m.isRecruitingAt(now),
+                canLeave,
+                // 마감 뒤인데 나갈 수 있다: 연 사람이 시간을 옮기거나 되살렸다 (횟수에 세지 않는다) · 내가 피하려는 원우가 있다
+                canLeave && !m.isRecruitingAt(now) && m.isReached() ? m.isLeaveReopened() ? "REOPENED" : "AVOIDING"
+                        : null,
                 m.getCreatedAt(),
                 m.getOnlyCohort(),
                 m.audience(),

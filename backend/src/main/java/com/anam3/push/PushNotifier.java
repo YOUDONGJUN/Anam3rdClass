@@ -103,17 +103,39 @@ public class PushNotifier {
                 "한 명이 나갔어요 · " + headcount(meetup), path(meetup), tag(meetup, "people")));
     }
 
-    /** 내보내기: 내보낸 원우에게 */
-    public void kicked(Meetup meetup, Long memberId) {
+    /** 내보내기: 내보낸 원우에게. byStaff: 교수·대학원장이 내보냈다 */
+    public void kicked(Meetup meetup, Long memberId, boolean byStaff) {
         push.send(List.of(memberId), new PushMessage(PushType.CHANGED, meetup.getTitle(),
-                "연 사람이 참여를 취소했어요 · 이 3교시에는 다시 참여할 수 없어요", path(meetup), tag(meetup, "changed")));
+                (byStaff ? "운영진이" : "연 사람이") + " 참여를 취소했어요 · 이 3교시에는 다시 참여할 수 없어요", path(meetup),
+                tag(meetup, "changed")));
     }
 
-    /** 연 사람 넘기기: 새 연 사람에게 (넘긴 사람 빼고 참여자에게도 알린다) */
-    public void hostChanged(Meetup meetup, Long previousHostId) {
+    /** 연 사람이 어떻게 바뀌었나: 연 사람이 넘김 · 교수·대학원장이 넘김 · 연 사람이 못 오게 됨(넘기고 빠짐, 탈퇴·정지돼 저절로 넘어감) */
+    public enum HostChange {
+        BY_HOST, BY_STAFF, HOST_GONE
+    }
+
+    /**
+     * 연 사람 넘기기: 새 연 사람에게, 나머지 참여자에게는 "연 사람이 바뀌었어요" (넘긴 사람 빼고).
+     * 운영진이 넘겼으면 원래 연 사람에게도 알린다. 왜 넘어갔는지(탈퇴·정지)는 밝히지 않는다
+     */
+    public void hostChanged(Meetup meetup, Long previousHostId, Long actorId, HostChange how) {
         Long next = meetup.getHost().getId();
-        push.send(List.of(next), new PushMessage(PushType.CHANGED, meetup.getTitle(),
-                "이 3교시의 연 사람이 됐어요 · 단톡방 링크와 시간을 챙겨 주세요", path(meetup), tag(meetup, "changed")));
+        String toNext = switch (how) {
+            case BY_HOST -> "이 3교시의 연 사람이 됐어요 · 단톡방 링크와 시간을 챙겨 주세요";
+            case BY_STAFF -> "운영진이 이 3교시의 연 사람을 넘겨줬어요 · 단톡방 링크와 시간을 챙겨 주세요";
+            case HOST_GONE -> "연 사람이 못 오게 돼서 이 3교시를 넘겨받았어요 · 단톡방 링크와 시간을 챙겨 주세요";
+        };
+        push.send(List.of(next), new PushMessage(PushType.CHANGED, meetup.getTitle(), toNext, path(meetup),
+                tag(meetup, "changed")));
+        List<Long> others = participations.findMemberIds(meetup.getId()).stream()
+                .filter(id -> !id.equals(next) && !id.equals(previousHostId) && !id.equals(actorId)).toList();
+        push.send(others, new PushMessage(PushType.CHANGED, meetup.getTitle(), "연 사람이 바뀌었어요", path(meetup),
+                tag(meetup, "changed")));
+        if (how == HostChange.BY_STAFF) {
+            push.send(List.of(previousHostId), new PushMessage(PushType.CHANGED, meetup.getTitle(),
+                    "운영진이 연 사람을 다른 원우에게 넘겼어요", path(meetup), tag(meetup, "changed")));
+        }
     }
 
     /** 성사: 참여자 모두에게 (성사시킨 사람 빼고) */
@@ -124,45 +146,79 @@ public class PushNotifier {
 
     /** 연 사람이 지금 인원으로 확정(무산에서 되살림 포함): 참여자 모두에게 (확정한 사람 빼고) */
     public void confirmedByHost(Meetup meetup, Long actorId, boolean revived) {
-        String body = (revived ? "다시 진행해요! " : "성사됐어요! ") + meetup.getParticipantCount()
-                + "명으로 확정했어요 · 참여자 실명과 단톡방이 공개됐어요";
+        String body = revived
+                ? "다시 진행해요! " + meetup.getParticipantCount() + "명으로 확정했어요 · 실명이 공개됐어요. 못 가면 모임 전에 나가 주세요"
+                : "성사됐어요! " + meetup.getParticipantCount() + "명으로 확정했어요 · 참여자 실명과 단톡방이 공개됐어요";
         push.send(others(meetup, actorId), new PushMessage(PushType.REACHED, meetup.getTitle(), body, path(meetup),
                 tag(meetup, "reached")));
     }
 
     /**
-     * 시간·장소·참여비가 바뀌거나 단톡방 링크가 올라옴: 참여자에게 (고친 사람 빼고).
-     * 한 번에 여럿이 바뀌면 시간·장소 → 참여비 → 단톡방 순으로 하나만 알린다 (자세한 건 상세에서)
+     * 고친 것: 시간 · 장소 · 참여비 · 단톡방 링크(올라옴) · 모집 마감, 그리고 교수·대학원장이 고쳤는지(byStaff)
      */
-    public void changed(Meetup meetup, Long actorId, boolean timeChanged, boolean placeChanged, boolean feeChanged,
-            boolean chatAdded) {
-        String what;
-        if (timeChanged || placeChanged) {
-            what = timeChanged && placeChanged ? "시간·장소가 바뀌었어요 · " + WHEN.format(meetup.getMeetAt()) + " · "
-                    + meetup.getPlace()
-                    : timeChanged ? "시간이 바뀌었어요 · " + WHEN.format(meetup.getMeetAt())
-                    : "장소가 바뀌었어요 · " + meetup.getPlace();
-        } else if (feeChanged) {
-            what = meetup.getFee() == null ? "참여비가 없어졌어요"
-                    : "참여비가 바뀌었어요 · " + String.format(java.util.Locale.ROOT, "%,d원", meetup.getFee())
-                            + (meetup.isFeePrepaid() ? " · 선입금" : "");
-        } else if (chatAdded && meetup.isReached()) {
-            what = "단톡방 링크가 올라왔어요";
-        } else {
-            return;
-        }
-        push.send(others(meetup, actorId), new PushMessage(PushType.CHANGED, meetup.getTitle(), what, path(meetup),
-                tag(meetup, "changed")));
+    public record Changes(boolean time, boolean place, boolean fee, boolean chatAdded, boolean deadline,
+            boolean byStaff) {
+
+        /** 장소만 바꿔 확정 (톡방에서) */
+        public static final Changes PLACE = new Changes(false, true, false, false, false, false);
     }
 
     /**
-     * 취소·삭제: 참여자에게 (취소한 사람 빼고). 지운 3교시는 참여 기록이 사라지므로 지우기 전에 읽어 둔 참여자를 넘긴다
+     * 시간·장소·참여비·모집 마감이 바뀌거나 단톡방 링크가 올라옴: 참여자에게 (고친 사람 빼고).
+     * 한 번에 여럿이 바뀌면 시간·장소 → 참여비 → 모집 마감 → 단톡방 순으로 하나만 알린다 (자세한 건 상세에서).
+     * 마감 뒤 시간이 바뀌어 다시 나갈 수 있게 됐으면 그것도 알린다.
+     * 교수·대학원장이 고쳤으면 연 사람에게는 "운영진이 고쳤어요"로 (바뀐 것이 제목·설명뿐이어도)
      */
-    public void canceled(Meetup meetup, List<Long> participantIds, Long actorId, boolean deleted) {
-        List<Long> to = participantIds.stream().filter(id -> !id.equals(actorId)).toList();
-        push.send(to, new PushMessage(PushType.CHANGED, meetup.getTitle(),
-                "취소됐어요 · " + WHEN.format(meetup.getMeetAt()) + " 3교시", deleted ? "/" : path(meetup),
+    public void changed(Meetup meetup, Long actorId, Changes c) {
+        String what;
+        if (c.time() || c.place()) {
+            what = c.time() && c.place() ? "시간·장소가 바뀌었어요 · " + WHEN.format(meetup.getMeetAt()) + " · "
+                    + meetup.getPlace()
+                    : c.time() ? "시간이 바뀌었어요 · " + WHEN.format(meetup.getMeetAt())
+                    : "장소가 바뀌었어요 · " + meetup.getPlace();
+            if (c.time() && meetup.isLeaveReopened() && !meetup.isRecruitingAt(clock.instant())) {
+                what += " · 못 가면 모임 전에 나가 주세요";
+            }
+        } else if (c.fee()) {
+            what = meetup.getFee() == null ? "참여비가 없어졌어요"
+                    : "참여비가 바뀌었어요 · " + String.format(java.util.Locale.ROOT, "%,d원", meetup.getFee())
+                            + (meetup.isFeePrepaid() ? " · 선입금" : "");
+        } else if (c.deadline()) {
+            // 마감 전까지는 나갈 수 있으니, 마감이 당겨지면 나갈 수 있는 시간이 줄어든다
+            what = "모집 마감이 바뀌었어요 · " + WHEN.format(meetup.getDeadlineAt()) + "까지";
+        } else if (c.chatAdded() && meetup.isReached()) {
+            what = "단톡방 링크가 올라왔어요";
+        } else {
+            what = null;
+        }
+        Long hostId = meetup.getHost().getId();
+        if (c.byStaff() && !hostId.equals(actorId)) {
+            push.send(List.of(hostId), new PushMessage(PushType.CHANGED, meetup.getTitle(),
+                    "운영진이 3교시를 고쳤어요" + (what == null ? "" : " · " + what), path(meetup), tag(meetup, "changed")));
+        }
+        if (what == null) {
+            return;
+        }
+        List<Long> to = others(meetup, actorId).stream().filter(id -> !c.byStaff() || !id.equals(hostId)).toList();
+        push.send(to, new PushMessage(PushType.CHANGED, meetup.getTitle(), what, path(meetup), tag(meetup, "changed")));
+    }
+
+    /**
+     * 취소·삭제: 참여자 · 빈자리 대기자에게 (취소한 사람 빼고). 지운 3교시는 기록이 사라지므로 지우기 전에 읽어 둔 사람을 넘긴다.
+     * byStaff: 교수·대학원장이 남의 3교시를 취소했다 — 연 사람에게는 "운영진이 취소했어요"로 (참여자에게는 까닭을 밝히지 않는다)
+     */
+    public void canceled(Meetup meetup, List<Long> participantIds, Long actorId, boolean deleted, boolean byStaff) {
+        Long hostId = meetup.getHost().getId();
+        String when = WHEN.format(meetup.getMeetAt()) + " 3교시";
+        String to = deleted ? "/" : path(meetup);
+        List<Long> people = participantIds.stream().distinct()
+                .filter(id -> !id.equals(actorId) && !(byStaff && id.equals(hostId))).toList();
+        push.send(people, new PushMessage(PushType.CHANGED, meetup.getTitle(), "취소됐어요 · " + when, to,
                 tag(meetup, "changed")));
+        if (byStaff && !hostId.equals(actorId)) {
+            push.send(List.of(hostId), new PushMessage(PushType.CHANGED, meetup.getTitle(),
+                    "운영진이 3교시를 " + (deleted ? "지웠어요" : "취소했어요") + " · " + when, to, tag(meetup, "changed")));
+        }
     }
 
     /**
@@ -274,6 +330,16 @@ public class PushNotifier {
         push.send(unsent, settleMessage(settlement, "아직 안 보낸 정산이 있어요 · 1인 " + won(settlement.getPerPerson())));
     }
 
+    /**
+     * 탈퇴로 정산이 닫힘: payerLeft 면 계산한 원우가 탈퇴해 아직 안 보낸 원우에게, 아니면 보낼 원우가 모두 탈퇴해 계산한 원우에게.
+     * 닫힌 정산은 미룰 곳이 없어 밤에도 보낸다 (급하지 않아 소리 없이 알림함에도 남는다)
+     */
+    public void settlementClosed(Settlement settlement, List<Long> to, boolean payerLeft) {
+        push.send(to, settleMessage(settlement, payerLeft
+                ? "계산한 원우가 탈퇴해서 정산이 닫혔어요 · 보낼 돈은 톡방에서 이야기해 주세요"
+                : "보낼 원우가 탈퇴해서 정산이 닫혔어요"));
+    }
+
     /** 모두 보냈어요: 계산한 사람에게 (계산한 사람이 마지막을 표시했으면 보내지 않는다). 밤이면 아침 8시로 미룬다 */
     public void settlementDone(Settlement settlement, Long actorId) {
         if (settlement.isPaidBy(actorId)) {
@@ -322,7 +388,8 @@ public class PushNotifier {
 
     private static PushMessage settleMessage(Settlement settlement, String body) {
         Meetup m = settlement.getMeetup();
-        return new PushMessage(PushType.SETTLE, m.getTitle(), body, path(m), tag(m, "settle"));
+        // 상세의 정산 칸으로 바로 내려간다 (#settlement)
+        return new PushMessage(PushType.SETTLE, m.getTitle(), body, path(m) + "#settlement", tag(m, "settle"));
     }
 
     private static String won(int amount) {

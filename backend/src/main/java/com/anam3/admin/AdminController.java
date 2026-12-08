@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -92,6 +93,12 @@ public class AdminController {
     public WarnResult warn(@AuthenticationPrincipal LoginMember me, @PathVariable Long id,
             @Valid @RequestBody WarnRequest req) {
         return adminService.warn(me, id, req);
+    }
+
+    /** 한 원우의 최근 활동 (연 · 취소 · 참여 · 내보내짐 · 노쇼 · 성사 뒤 나감) */
+    @GetMapping("/members/{id}/activity")
+    public AdminDtos.MemberActivityView activity(@AuthenticationPrincipal LoginMember me, @PathVariable Long id) {
+        return adminService.activity(me, id);
     }
 
     /** 한 원우의 제재 기록 */
@@ -197,9 +204,11 @@ public class AdminController {
 
     // ---------------- 신고 ----------------
 
+    /** limit: 최근 몇 개까지 (기본 200, '더 보기'가 늘린다) */
     @GetMapping("/reports")
-    public List<ReportView> reports(@AuthenticationPrincipal LoginMember me) {
-        return reportService.list(me);
+    public List<ReportView> reports(@AuthenticationPrincipal LoginMember me,
+            @RequestParam(defaultValue = "200") int limit) {
+        return reportService.list(me, limit);
     }
 
     @PutMapping("/reports/{id}")
@@ -210,9 +219,11 @@ public class AdminController {
 
     // ---------------- 3교시 · 공지 ----------------
 
+    /** limit: 최근 몇 개까지 (기본 200, '더 보기'가 늘린다) · q: 제목·장소 찾기 */
     @GetMapping("/meetups")
-    public List<MeetupSummary> meetups(@AuthenticationPrincipal LoginMember me) {
-        return meetupService.all(me);
+    public List<MeetupSummary> meetups(@AuthenticationPrincipal LoginMember me,
+            @RequestParam(defaultValue = "200") int limit, @RequestParam(required = false) String q) {
+        return meetupService.all(me, limit, q);
     }
 
     @PutMapping("/notices/{id}/pin")

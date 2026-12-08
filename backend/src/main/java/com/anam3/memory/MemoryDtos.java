@@ -29,7 +29,9 @@ public final class MemoryDtos {
 
     public record MemoryView(Long id, Long meetupId, String meetupTitle, Instant meetAt, PersonView author,
             boolean mine, String caption, Memory.Visibility visibility, List<PhotoView> photos, Instant createdAt,
-            boolean canDelete) {
+            boolean canDelete,
+            /** "함께한 원우만"으로 좁힐 수 있는지: 모두 공개인 추억을, 함께한 원우(사진에 나왔을 수 있는) · 올린 원우 · 관리하는 사람 */
+            boolean canNarrow) {
     }
 
     public record MemoryFeed(List<MemoryView> items, Long nextBefore) {

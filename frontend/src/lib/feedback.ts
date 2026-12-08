@@ -1,4 +1,4 @@
-import type { FeedbackRating, FeedbackStatsGroup } from '../api/types'
+import type { FeedbackRating, FeedbackStatsGroup, PersonView } from '../api/types'
 
 /** 만족도 세 칸 (이 순서로 보여준다) */
 export const RATINGS: { value: FeedbackRating; label: string; color: string }[] = [
@@ -40,4 +40,14 @@ export function feedbackDeadline(until: string, now: Date): string {
   if (ms <= 0) return ''
   const days = Math.floor(ms / 86_400_000)
   return days === 0 ? '오늘까지' : `${days}일 남음`
+}
+
+/** 후기에서 "안 온 원우"를 고를 수 있는 사람들: 나 말고 함께한 원우 (탈퇴한 원우는 빼고) */
+export function noShowCandidates(people: PersonView[]): PersonView[] {
+  return people.filter((p) => !p.me && p.ref !== null && !p.withdrawn)
+}
+
+/** 나 말고 둘 이상과 함께했을 때만 묻는다 — 둘이 만났는데 한 명이 안 왔으면 "안 모였어요"라서 */
+export function asksNoShow(people: PersonView[]): boolean {
+  return noShowCandidates(people).length >= 2
 }

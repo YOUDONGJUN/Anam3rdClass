@@ -43,6 +43,17 @@ public interface ParticipationRepository extends JpaRepository<Participation, Lo
             """)
     List<Long> findOpenJoinedMeetupIds(@Param("memberId") Long memberId, @Param("now") java.time.Instant now);
 
+    /** 관리 화면 원우 활동: since 뒤로 남이 연 3교시에 참여한 수 (지금도 참여 중인 것) */
+    @Query("""
+            select count(p) from Participation p
+            where p.member.id = :memberId and p.meetup.host.id <> :memberId and p.createdAt >= :since
+            """)
+    long countJoinedSince(@Param("memberId") Long memberId, @Param("since") java.time.Instant since);
+
+    /** 관리 화면 원우 활동: 모임 시간이 since 뒤인 3교시 중 노쇼로 친 수 */
+    @Query("select count(p) from Participation p where p.member.id = :memberId and p.noShow = true and p.meetup.meetAt >= :since")
+    long countNoShowsSince(@Param("memberId") Long memberId, @Param("since") java.time.Instant since);
+
     @Query("""
             select p from Participation p join fetch p.member
             where p.meetup.id = :meetupId
@@ -79,20 +90,21 @@ public interface ParticipationRepository extends JpaRepository<Participation, Lo
                    m.school.id)
             from Participation p join p.meetup m
             where m.canceled = false and m.meetAt < :now and m.meetAt >= :since
-              and m.participantCount >= coalesce(m.minPeople, 2)
+              and m.participantCount >= coalesce(m.minPeople, 2) and p.noShow = false
             """)
     List<com.anam3.ranking.RankingRide> findRides(@Param("since") java.time.Instant since,
             @Param("now") java.time.Instant now);
 
     /**
      * 이 사람과 실제로 모였던 3교시(성사돼 지났고 둘 이상)를 함께한 원우들 — 함께했던 원우의 새 3교시 알림.
-     * since 이후에 모인 3교시만 본다
+     * since 이후에 모인 3교시만 본다. 어느 쪽이든 노쇼였던 3교시는 함께한 것으로 치지 않는다
      */
     @Query("""
             select distinct o.member.id from Participation p join p.meetup m, Participation o
             where o.meetup = m and p.member.id = :memberId and o.member.id <> :memberId
               and m.canceled = false and m.meetAt < :now and m.meetAt >= :since
               and m.participantCount >= coalesce(m.minPeople, 2)
+              and p.noShow = false and o.noShow = false
             """)
     List<Long> findMetMemberIds(@Param("memberId") Long memberId, @Param("now") java.time.Instant now,
             @Param("since") java.time.Instant since);

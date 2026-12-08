@@ -21,6 +21,11 @@ public interface ReportRepository extends JpaRepository<Report, Long> {
     /** 이 사람이 최근에 한 신고 (같은 대상을 또 신고하는지, 하루 한도를 넘었는지 본다) */
     List<Report> findByReporterIdAndCreatedAtAfter(Long reporterId, Instant since);
 
+    /** 이 원우가 이 사람들 중 누구라도 신고한 적이 있는지 (같은 3교시 원우를 피하려는지 본다) */
+    @Query("select count(r) > 0 from Report r where r.reporter.id = :reporterId and r.member.id in :memberIds")
+    boolean existsMemberReportBy(@Param("reporterId") Long reporterId,
+            @Param("memberIds") java.util.Collection<Long> memberIds);
+
     /** 대학원장: 모든 신고. 처리 안 된 것(OPEN)부터 — 상태는 글자로 저장돼서 OPEN < RESOLVED */
     @Query("""
             select r from Report r left join fetch r.meetup left join fetch r.notice

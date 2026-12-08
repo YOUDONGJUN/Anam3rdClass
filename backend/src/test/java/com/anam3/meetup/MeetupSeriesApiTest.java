@@ -102,4 +102,48 @@ class MeetupSeriesApiTest extends ApiTestSupport {
         get("/api/meetups/" + plain, host).andExpect(jsonPath("$.series").doesNotExist());
         post("/api/meetups/" + plain + "/series/stop", host, null).andExpect(status().isBadRequest());
     }
+
+    @Test
+    void 두_회차_연속_모이지_않으면_멈추고_연_사람이_다시_켠다() throws Exception {
+        String host = signup("godae", "김고대", 61);
+        String anam = signup("anam", "이안암", 60);
+        registerDevice(host, "host-phone");
+        long first = weekly(host, Duration.ofHours(3), Duration.ofHours(2)); // 최소 3명 — 아무도 안 와서 무산
+        clock.advance(Duration.ofHours(6));
+        assertThat(series.rollOver()).isEqualTo(1); // 한 회차만 지났다
+        clock.advance(Duration.ofDays(7)); // 두 번째 회차도 무산
+        assertThat(series.rollOver()).isZero();
+        assertThat(seriesPushes("host-phone").getLast().body()).startsWith("2주 연속 모이지 않아 정기 3교시를 멈췄어요");
+
+        long second = seriesMeetups().getLast();
+        get("/api/meetups/" + second, anam).andExpect(jsonPath("$.series.canResume").value(false));
+        post("/api/meetups/" + second + "/series/resume", anam, null).andExpect(status().isForbidden());
+        post("/api/meetups/" + second + "/series/resume", host, null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.series.active").value(true))
+                .andExpect(jsonPath("$.series.canStop").value(true));
+        // 다시 켜기 전 회차는 세지 않으니 바로 다음 회차를 연다
+        assertThat(series.rollOver()).isEqualTo(1);
+        assertThat(seriesMeetups()).hasSize(3);
+        get("/api/meetups/" + first, host).andExpect(jsonPath("$.series.active").value(true));
+    }
+
+    @Test
+    void 회차를_넘겨받은_원우는_정기를_멈추지_않고_다음_회차는_정기를_연_원우로_열린다() throws Exception {
+        String host = signup("godae", "김고대", 61);
+        String anam = signup("anam", "이안암", 60);
+        long first = weekly(host, Duration.ofHours(3), Duration.ofHours(2));
+        post("/api/meetups/" + first + "/join", anam, null).andExpect(status().isOk());
+        post("/api/meetups/" + first + "/host", host, "{\"ref\":" + participantRef(host, first, 1) + "}")
+                .andExpect(status().isOk());
+
+        get("/api/meetups/" + first, anam).andExpect(jsonPath("$.hosting").value(true))
+                .andExpect(jsonPath("$.series.canStop").value(false));
+        get("/api/meetups/" + first, host).andExpect(jsonPath("$.series.canStop").value(true));
+        post("/api/meetups/" + first + "/series/stop", anam, null).andExpect(status().isForbidden());
+
+        clock.advance(Duration.ofHours(6));
+        assertThat(series.rollOver()).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select host_id from meetups where id = ?", Long.class,
+                seriesMeetups().getLast())).isEqualTo(memberId("godae"));
+    }
 }

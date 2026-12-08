@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.anam3.auth.LoginMember;
+import com.anam3.meetup.MeetupDtos.HostRequest;
 import com.anam3.meetup.MeetupDtos.MeetupCreateRequest;
 import com.anam3.meetup.MeetupDtos.MeetupDetail;
 import com.anam3.meetup.MeetupDtos.MeetupSummary;
@@ -82,10 +83,17 @@ public class MeetupController {
         meetupService.delete(me, id);
     }
 
-    /** 정기 3교시 그만 열기 (이미 열린 회차는 그대로): 연 사람 · 대학원장 */
+    /** 정기 3교시 그만 열기 (이미 열린 회차는 그대로): 정기를 연 원우 · 대학원장 */
     @PostMapping("/{id}/series/stop")
     public MeetupDetail stopSeries(@AuthenticationPrincipal LoginMember me, @PathVariable Long id) {
         seriesService.stop(me, id);
+        return meetupService.detail(me, id);
+    }
+
+    /** 정기 3교시 다시 켜기 (멈췄던 정기를 다음 주부터): 정기를 연 원우 · 대학원장 */
+    @PostMapping("/{id}/series/resume")
+    public MeetupDetail resumeSeries(@AuthenticationPrincipal LoginMember me, @PathVariable Long id) {
+        seriesService.resume(me, id);
         return meetupService.detail(me, id);
     }
 
@@ -122,11 +130,11 @@ public class MeetupController {
         return meetupService.kick(me, id, ref);
     }
 
-    /** 연 사람 넘기기 (연 사람 · 대학원장) */
+    /** 연 사람 넘기기 (연 사람 · 그 학교 교수 · 대학원장). leave: 연 사람이 넘기면서 빠진다 */
     @PostMapping("/{id}/host")
     public MeetupDetail transferHost(@AuthenticationPrincipal LoginMember me, @PathVariable Long id,
-            @Valid @RequestBody com.anam3.safety.SafetyDtos.BlockRequest req) {
-        return meetupService.transferHost(me, id, req.ref());
+            @Valid @RequestBody HostRequest req) {
+        return meetupService.transferHost(me, id, req.ref(), Boolean.TRUE.equals(req.leave()));
     }
 
     /** 정원 늘리기 (연 사람 · 대학원장) */

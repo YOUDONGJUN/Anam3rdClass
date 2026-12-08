@@ -54,9 +54,10 @@ export interface Member {
   termsAgreed: boolean
   /** 예전 약관에 동의했는데 약관이 바뀌어 다시 동의해야 할 때 true */
   termsChanged: boolean
-  /** 로그인 방법: 카카오 연결 · 학교 이메일 + 비밀번호 */
+  /** 로그인 방법: 카카오 연결 · 학교 이메일 + 비밀번호 · Apple (예전 서버는 appleLinked 가 없다) */
   kakaoLinked: boolean
   hasPassword: boolean
+  appleLinked?: boolean
   /** 끈 앱 알림 종류 */
   pushOff: PushType[]
   /** 원우가 학과·기수를 다시 고칠 수 있는 때 (30일에 한 번). null 이거나 지났으면 지금 고칠 수 있다 */
@@ -272,11 +273,13 @@ export interface MeetupSummary {
   weekly?: boolean
 }
 
-/** 정기 3교시: 다음 회차 · 멈출 수 있는지 */
+/** 정기 3교시: 다음 회차 · 멈출 수 있는지 · (멈췄으면) 다시 켤 수 있는지 */
 export interface MeetupSeries {
   active: boolean
   nextAt: string | null
   canStop: boolean
+  /** 정기를 연 원우 · 대학원장이 멈춘 정기를 다시 켤 수 있다 (예전 서버는 없다) */
+  canResume?: boolean
 }
 
 export interface MeetupDetail extends MeetupSummary {
@@ -293,6 +296,11 @@ export interface MeetupDetail extends MeetupSummary {
   canCancel: boolean
   canJoin: boolean
   canLeave: boolean
+  /**
+   * 마감 뒤인데 나갈 수 있는 까닭 (보통은 null): REOPENED(연 사람이 모임 시간을 옮겼거나 무산된 3교시를 되살렸다 —
+   * 나가도 횟수에 세지 않는다) · AVOIDING(내가 차단·신고한 원우가 함께 있다)
+   */
+  lateLeave?: 'REOPENED' | 'AVOIDING' | null
   createdAt: string
   /** 지우기: 연 사람 · 그 학교 교수 · 대학원장 */
   canDelete: boolean
@@ -350,6 +358,12 @@ export interface SettlementView {
   remindableAt: string | null
   done: boolean
   createdAt: string
+  /** 만든 지 3일이 지나도 안 보낸 원우에게 한 번 저절로 다시 알리기 (계산한 사람이 켜고 끈다) */
+  autoRemind?: boolean
+  /** 저절로 다시 알릴 때 (계산한 사람, 켜 두었고 아직 안 했고 안 끝났을 때만) */
+  autoRemindAt?: string | null
+  /** 탈퇴로 닫힌 정산 (계산한 원우가 탈퇴했거나 보낼 원우가 모두 탈퇴했다) — 보기만 한다 */
+  closed?: boolean
 }
 
 /** 정산 만들기 · 고치기. refs: 나눌 원우의 참여 번호 (participants[].ref, 나는 빼고) */
@@ -435,13 +449,16 @@ export interface FeedbackPending {
   participantCount: number
   /** 이때까지만 묻는다 */
   until: string
+  /** 나 말고 함께한 원우 ("안 온 원우"를 고를 때, 예전 서버는 없다) */
+  people?: PersonView[]
 }
 
-/** met=false 면 rating 은 보내지 않는다. skip=true 면 답하지 않고 닫기 */
+/** met=false 면 rating 은 보내지 않는다. skip=true 면 답하지 않고 닫기. noShowRefs: 안 온 원우의 참여 번호 (익명) */
 export interface FeedbackInput {
   met?: boolean
   rating?: FeedbackRating
   skip?: boolean
+  noShowRefs?: number[]
 }
 
 /** 상세 화면 후기 칸: until 까지. answered 면 이미 남겼다 */
@@ -633,6 +650,22 @@ export interface AdminMember {
   suspendedUntil: string | null
 }
 
+/**
+ * 원우 활동 (신고를 판단할 근거): 최근 days 일 동안 연 3교시 · 그중 취소 · 남의 3교시 참여 · 내보내짐 · 노쇼 ·
+ * 한 명이라도 "안 왔다"고 고른 3교시, 그리고 최근 leaveDays 일 동안 성사 뒤 나간 횟수
+ */
+export interface MemberActivity {
+  days: number
+  hosted: number
+  canceledHosted: number
+  joined: number
+  kicked: number
+  noShows: number
+  noShowMarked: number
+  leaveDays: number
+  leftAfterReached: number
+}
+
 /** 관리자 조치 종류 (서버 AdminAction.Type). 화면에는 label 을 쓴다 */
 export type AdminActionType =
   | 'BAN'
@@ -643,6 +676,10 @@ export type AdminActionType =
   | 'ASSIGN_EMAIL'
   | 'WITHDRAW'
   | 'DELETE_MEETUP'
+  | 'CANCEL_MEETUP'
+  | 'EDIT_MEETUP'
+  | 'KICK'
+  | 'TRANSFER_HOST'
   | 'DELETE_NOTICE'
   | 'RESOLVE_REPORT'
   | 'REOPEN_REPORT'
@@ -767,7 +804,7 @@ export interface ChatPhoto {
 
 /** TEXT: 원우가 보낸 메시지 · JOIN/LEAVE: sender 가 들어왔다/나갔다는 안내 줄 */
 /** PLACE: 연 사람이 1차 장소를 바꿔 확정했다 (body 에 새 장소) */
-export type ChatKind = 'TEXT' | 'JOIN' | 'LEAVE' | 'PLACE'
+export type ChatKind = 'TEXT' | 'JOIN' | 'LEAVE' | 'PLACE' | 'SETTLE' | 'HOST'
 
 export interface ChatMessage {
   id: number
@@ -858,7 +895,7 @@ export interface ChatPage {
   messages: ChatMessage[]
   /** 더 오래된 메시지가 있다 */
   hasMore: boolean
-  /** 취소된 3교시는 읽기만 */
+  /** 취소 · 모이지 못하고 모임 시간이 지남 · 모인 지 7일이 지난 톡방은 읽기만 */
   canWrite: boolean
   lastReadId: number
   muted: boolean
@@ -922,6 +959,8 @@ export interface Memory {
   photos: MemoryPhoto[]
   createdAt: string
   canDelete: boolean
+  /** "함께한 원우만"으로 좁힐 수 있는지 (모두 공개인 추억을 함께한 원우 · 올린 원우 · 관리하는 사람, 예전 서버는 없다) */
+  canNarrow?: boolean
 }
 
 export interface MemoryFeed {

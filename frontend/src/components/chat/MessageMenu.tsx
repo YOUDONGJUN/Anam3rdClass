@@ -50,7 +50,7 @@ export function MessageMenu({
   onSetPlace,
 }: {
   m: ChatMessage
-  /** 취소된 3교시는 읽기만 (공감 · 답장 · 공지 없음) */
+  /** 읽기만 되는 톡방 (공감 · 답장 · 공지 없음) */
   canWrite: boolean
   /** 연 사람: 톡방 공지로 올리고 내릴 수 있다 */
   canPin: boolean

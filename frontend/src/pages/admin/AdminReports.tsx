@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Ban, Check, Frown, RotateCcw, ShieldAlert, TriangleAlert } from 'lucide-react'
-import { useAdminMemberAction, useAdminReports, useResolveReport } from '../../api/queries'
+import { ADMIN_PAGE, useAdminMemberAction, useAdminReports, useResolveReport } from '../../api/queries'
 import type { Report } from '../../api/types'
 import { REASON_LABEL } from '../../lib/report'
 import { FLAG_REPORTERS, nextSanction } from '../../lib/sanction'
@@ -10,6 +10,7 @@ import { SchoolBadge } from '../../components/SchoolBadge'
 import { Button, EmptyState, ErrorState, Spinner } from '../../components/ui'
 import { cardClass } from '../../components/styles'
 import { useToast } from '../../components/toastContext'
+import { useConfirm } from '../../components/confirmContext'
 import { formatDateTime, formatRelative } from '../../lib/time'
 import { useIsOwner } from './common'
 
@@ -21,6 +22,7 @@ function ReportCard({ r, onOpenMember }: { r: Report; onOpenMember: (memberId: n
   const resolve = useResolveReport()
   const action = useAdminMemberAction()
   const toast = useToast()
+  const confirm = useConfirm()
   const isOwner = useIsOwner()
   const open = r.status === 'OPEN'
   // 대학원장은 아무도 막을 수 없고, 교수는 다른 교수를 막을 수 없다
@@ -138,13 +140,14 @@ function ReportCard({ r, onOpenMember }: { r: Report; onOpenMember: (memberId: n
             size="sm"
             variant="danger"
             loading={action.isPending}
-            onClick={() => {
-              if (!window.confirm(`${r.memberName} 님을 영구 정지할까요? (경고 없이 바로)
+            onClick={async () => {
+              if (!(await confirm(`${r.memberName} 님을 영구 정지할까요? (경고 없이 바로)
 
 • 바로 로그아웃되고 다시 로그인할 수 없어요
-• 그 사람이 연, 아직 모이기 전인 3교시는 취소되고 모이기 전인 3교시에서는 빠져요${
+• 그 사람이 연, 아직 모이기 전인 3교시는 함께하는 원우에게 넘어가요 (아무도 없으면 취소)
+• 모이기 전인 3교시에서는 빠져요${
   r.memberRole === 'MANAGER' ? '\n• 교수 직책도 풀려요. 정지를 풀어도 직책은 돌아오지 않아요' : ''
-}`)) return
+}`))) return
               action.mutate(
                 { id: r.memberId!, action: 'ban' },
                 { onSuccess: () => toast.show('이용을 정지했어요', 'ok'), onError: (e) => toast.show(e.message, 'error') },
@@ -208,7 +211,9 @@ export function Reports({
   onFeedbackOnly: (on: boolean) => void
   onOpenMember: (memberId: number) => void
 }) {
-  const { data, isPending, error, refetch } = useAdminReports()
+  // 최근 200개씩 (오래된 신고는 '더 보기')
+  const [limit, setLimit] = useState(ADMIN_PAGE)
+  const { data, isPending, isFetching, error, refetch } = useAdminReports(limit)
   const isOwner = useIsOwner()
   if (isPending) return <Spinner />
   if (!data) return <ErrorState message={error?.message ?? '불러오지 못했어요'} onRetry={() => refetch()} />
@@ -242,6 +247,11 @@ export function Reports({
             <ReportCard key={r.id} r={r} onOpenMember={onOpenMember} />
           ))}
         </ul>
+      )}
+      {data.length >= limit && (
+        <Button variant="secondary" loading={isFetching} onClick={() => setLimit((n) => n + ADMIN_PAGE)} className="self-center">
+          지난 신고 더 보기
+        </Button>
       )}
     </div>
   )

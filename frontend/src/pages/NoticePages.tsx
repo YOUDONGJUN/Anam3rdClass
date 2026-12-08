@@ -10,6 +10,7 @@ import { SchoolBadge } from '../components/SchoolBadge'
 import { Button, EmptyState, ErrorState, Field, FormError, Spinner } from '../components/ui'
 import { buttonClass, cardClass, inputClass } from '../components/styles'
 import { useToast } from '../components/toastContext'
+import { useConfirm } from '../components/confirmContext'
 import { useNow } from '../lib/hooks'
 import { affiliation, isStaff } from '../lib/person'
 import { formatRelative } from '../lib/time'
@@ -137,6 +138,7 @@ export function NoticeDetailPage() {
   const del = useDeleteNotice()
   const pin = usePinNotice()
   const toast = useToast()
+  const confirm = useConfirm()
   const navigate = useNavigate()
   const now = useNow(60_000)
   const [reporting, setReporting] = useState(false)
@@ -214,8 +216,8 @@ export function NoticeDetailPage() {
                 variant="danger"
                 size="sm"
                 loading={del.isPending}
-                onClick={() => {
-                  if (!window.confirm('이 글을 지울까요?')) return
+                onClick={async () => {
+                  if (!(await confirm('이 글을 지울까요?'))) return
                   del.mutate(id, {
                     onSuccess: () => {
                       toast.show('지웠어요')

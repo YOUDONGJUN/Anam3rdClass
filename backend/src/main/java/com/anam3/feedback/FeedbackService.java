@@ -24,7 +24,10 @@ import com.anam3.feedback.FeedbackDtos.FeedbackStatsView;
 import com.anam3.feedback.FeedbackDtos.StatsGroup;
 import com.anam3.meetup.Meetup;
 import com.anam3.meetup.MeetupAudience;
+import com.anam3.meetup.MeetupDtos.PersonView;
+import com.anam3.meetup.MeetupMapper;
 import com.anam3.meetup.MeetupRepository;
+import com.anam3.meetup.Participation;
 import com.anam3.meetup.ParticipationRepository;
 import com.anam3.member.MemberRepository;
 import com.anam3.safety.ReportRepository;
@@ -33,8 +36,11 @@ import com.anam3.school.SchoolDtos.SchoolTag;
 import com.anam3.school.SchoolRepository;
 
 /**
- * 3교시 후기. 성사된 3교시가 끝난 다음 날(한국 시간 0시)부터 7일 동안 참여자(연 사람 포함)에게 한 번 묻는다.
- * 알림은 보내지 않고, 앱을 열 때 화면이 묻는다. 결과는 대학원장 통계에 학교별 숫자로만 쓴다.
+ * 3교시 후기. 성사된 3교시가 끝난 다음 날 오전 9시(한국 시간)부터 7일 동안 참여자(연 사람 포함)에게 한 번 묻는다
+ * (밤 3교시의 2차 자리에서 묻지 않게). 알림은 보내지 않고, 앱을 열 때 화면이 묻는다. 결과는 대학원장 통계에 학교별 숫자로만 쓴다.
+ * <p>
+ * "안 온 원우"도 익명으로 고를 수 있다. 서로 다른 원우 NO_SHOW_MARKS 명 이상이 같은 원우를 고르면 그 참여를 노쇼로 친다 —
+ * 출석왕 랭킹 · 함께했던 원우 알림에서 빠지고, 관리 화면의 원우 활동에 보인다. 당사자에게는 알리지 않는다.
  */
 @Service
 @Transactional
@@ -43,6 +49,10 @@ public class FeedbackService {
     static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
     /** 후기를 받는 기간 (모임 다음 날부터) */
     static final int ASK_DAYS = 7;
+    /** 모임 다음 날 이 시각(한국 시간)부터 묻는다 */
+    static final int ASK_HOUR = 9;
+    /** 서로 다른 원우가 이만큼 "안 온 원우"로 고르면 노쇼로 친다 (한 사람의 오해·앙심으로 정해지지 않게) */
+    public static final int NO_SHOW_MARKS = 2;
     /** 묶음마다 답이 이보다 적으면 숫자를 감춘다 */
     static final int MIN_ANSWERS = 5;
 
@@ -52,11 +62,15 @@ public class FeedbackService {
     private final MemberRepository members;
     private final SchoolRepository schools;
     private final ReportRepository reports;
+    private final NoShowMarkRepository noShows;
+    private final MeetupMapper mapper;
     private final Clock clock;
 
     public FeedbackService(MeetupFeedbackRepository feedbacks, MeetupRepository meetups,
             ParticipationRepository participations, MemberRepository members, SchoolRepository schools,
-            ReportRepository reports, Clock clock) {
+            ReportRepository reports, NoShowMarkRepository noShows, MeetupMapper mapper, Clock clock) {
+        this.noShows = noShows;
+        this.mapper = mapper;
         this.feedbacks = feedbacks;
         this.meetups = meetups;
         this.participations = participations;
@@ -66,9 +80,10 @@ public class FeedbackService {
         this.clock = clock;
     }
 
-    /** 모임 다음 날 0시 (한국 시간) */
+    /** 모임 다음 날 오전 9시 (한국 시간) */
     static Instant opensAt(Meetup meetup) {
-        return meetup.getMeetAt().atZone(SEOUL).toLocalDate().plusDays(1).atStartOfDay(SEOUL).toInstant();
+        return meetup.getMeetAt().atZone(SEOUL).toLocalDate().plusDays(1).atTime(ASK_HOUR, 0).atZone(SEOUL)
+                .toInstant();
     }
 
     static Instant closesAt(Meetup meetup) {
@@ -95,7 +110,16 @@ public class FeedbackService {
         return asking.stream()
                 .filter(m -> !done.contains(m.getId()))
                 .map(m -> new FeedbackPending(m.getId(), m.getTitle(), m.getPlace(), m.getCategories(), m.getMeetAt(),
-                        m.getParticipantCount(), closesAt(m)))
+                        m.getParticipantCount(), closesAt(m), others(m, viewer)))
+                .toList();
+    }
+
+    /** 나 말고 함께한 원우 ("안 온 원우"를 고를 때). 탈퇴한 원우는 뺀다. 성사돼서 모인 3교시라 서로 실명이다 */
+    private List<PersonView> others(Meetup m, LoginMember viewer) {
+        return participations.findWithMember(m.getId()).stream()
+                .filter(p -> !p.getMember().getId().equals(viewer.id()) && !p.getMember().isWithdrawn())
+                .map(p -> mapper.personView(p.getMember(), viewer, MeetupMapper.canSeeRealNames(m, viewer, true),
+                        m.isHostedBy(p.getMember().getId()), p.getId()))
                 .toList();
     }
 
@@ -129,6 +153,31 @@ public class FeedbackService {
                 .orElseGet(() -> new MeetupFeedback(meetup, members.getReferenceById(viewer.id()), now));
         feedback.answer(req.met(), req.rating(), now);
         save(feedback);
+        if (req.met() && req.noShowRefs() != null && !req.noShowRefs().isEmpty()) {
+            markNoShows(meetupId, viewer.id(), req.noShowRefs(), now);
+        }
+    }
+
+    /**
+     * "안 온 원우" 고르기: 이 3교시의 참여 번호만, 나는 빼고. 서로 다른 원우 NO_SHOW_MARKS 명 이상이 고른 원우는 노쇼로 친다
+     */
+    private void markNoShows(Long meetupId, Long reporterId, List<Long> refs, Instant now) {
+        Map<Long, Participation> byRef = new HashMap<>();
+        participations.findWithMember(meetupId).forEach(p -> byRef.put(p.getId(), p));
+        for (Long ref : new java.util.LinkedHashSet<>(refs)) {
+            Participation p = byRef.get(ref);
+            if (p == null) {
+                throw ApiException.badRequest("BAD_NO_SHOW", "함께한 원우만 고를 수 있어요");
+            }
+            Long memberId = p.getMember().getId();
+            if (memberId.equals(reporterId)) {
+                continue;
+            }
+            noShows.save(new NoShowMark(meetupId, memberId, reporterId, now));
+            if (!p.isNoShow() && noShows.countReporters(meetupId, memberId) >= NO_SHOW_MARKS) {
+                p.markNoShow();
+            }
+        }
     }
 
     /** 같은 사람이 두 번 눌러 동시에 들어와도 한 줄만 남는다 */
@@ -155,6 +204,7 @@ public class FeedbackService {
     /** 3교시를 지울 때 */
     public void deleteFor(Long meetupId) {
         feedbacks.deleteByMeetupId(meetupId);
+        noShows.deleteByMeetupId(meetupId);
     }
 
     /**

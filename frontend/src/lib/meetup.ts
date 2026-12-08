@@ -2,7 +2,7 @@
 // 종류 색은 서울 지하철 노선 색에서 가져왔다 (소주=2호선 초록, 맥주=3호선 주황 …).
 // 여러 종류를 고르면 환승역 표지판처럼 노선 배지가 나란히 붙는다.
 import { Beer, Coffee, GlassWater, Martini, Milk, Sparkles, Wine, type LucideIcon } from 'lucide-react'
-import type { MeetupAudience, MeetupCategory, MeetupStatus, MeetupSummary } from '../api/types'
+import type { MeetupAudience, MeetupCategory, MeetupDetail, MeetupStatus, MeetupSummary } from '../api/types'
 import { formatDateTime } from './time'
 
 export interface CategoryMeta {
@@ -358,4 +358,72 @@ export function weeklyLabelOf(iso: string): string | null {
   const hh = String(kst.getUTCHours()).padStart(2, '0')
   const mm = String(kst.getUTCMinutes()).padStart(2, '0')
   return `${WEEKDAYS[kst.getUTCDay()]}요일 ${hh}:${mm}`
+}
+
+/** 이만큼 안에 모이는 내 3교시를 3교시 목록 맨 위에 */
+const MY_NEXT_MS = 24 * 60 * 60 * 1000
+
+/** 곧 모이는 내 3교시 (연 것 · 참여한 것, 아직 모이기 전이고 24시간 안). 없으면 null */
+export function myNextMeetup<T extends Pick<MeetupSummary, 'joined' | 'status' | 'meetAt'>>(mine: T[], now: Date): T | null {
+  const t = now.getTime()
+  return (
+    mine
+      .filter((m) => m.joined && isLive(m.status))
+      .filter((m) => {
+        const at = new Date(m.meetAt).getTime()
+        return at > t && at - t <= MY_NEXT_MS
+      })
+      .sort((a, b) => new Date(a.meetAt).getTime() - new Date(b.meetAt).getTime())[0] ?? null
+  )
+}
+
+/**
+ * 아직 메시지가 없는 내 톡방: 모이기 전인 내 3교시(연 것 · 참여한 것) 중 톡방 목록에 없는 것, 가까운 순.
+ * 톡방 목록은 메시지가 있는 방만 오므로, 막 연 3교시의 톡방도 내 3교시에서 찾을 수 있게 따로 보인다
+ */
+export function quietRooms<T extends Pick<MeetupSummary, 'id' | 'joined' | 'status' | 'meetAt'>>(
+  mine: T[],
+  roomIds: number[],
+  now: Date,
+): T[] {
+  const t = now.getTime()
+  const listed = new Set(roomIds)
+  return mine
+    .filter((m) => m.joined && !listed.has(m.id) && m.status !== 'CANCELED' && m.status !== 'DONE')
+    .filter((m) => new Date(m.meetAt).getTime() > t)
+    .sort((a, b) => new Date(a.meetAt).getTime() - new Date(b.meetAt).getTime())
+}
+
+/** 로그인 전에 열려던 곳이 3교시 링크인지 (/meetups/12 · /meetups/12/chat) — 첫 화면에 초대 안내를 띄운다 */
+export function invitedToMeetup(from: string): boolean {
+  return /^\/meetups\/\d+(?:[/?#]|$)/.test(from)
+}
+
+/** 추억을 올릴 만한 최근 3교시: 내가 함께해서 모였던 3교시, 최근 14일 안, 최근 순으로 3개까지 */
+export function recentGathered<T extends Pick<MeetupSummary, 'joined' | 'status' | 'meetAt'>>(
+  mine: T[],
+  now: Date,
+  days = 14,
+  max = 3,
+): T[] {
+  const t = now.getTime()
+  return mine
+    .filter((m) => m.joined && m.status === 'DONE')
+    .filter((m) => {
+      const at = new Date(m.meetAt).getTime()
+      return at <= t && t - at <= days * 24 * 60 * 60 * 1000
+    })
+    .sort((a, b) => new Date(b.meetAt).getTime() - new Date(a.meetAt).getTime())
+    .slice(0, max)
+}
+
+/**
+ * 고치는 사람이 오픈채팅 링크 칸을 못 건드리는지 (서버 MeetupService.update 의 seesChat 과 같은 규칙):
+ * 연 사람 · 대학원장이 아니고, 성사된 3교시의 참여자도 아니면 링크를 볼 수도 바꿀 수도 없다 (서버는 원래 링크를 그대로 둔다)
+ */
+export function chatLinkLocked(
+  d: Pick<MeetupDetail, 'hosting' | 'joined' | 'minPeople' | 'participantCount'>,
+  owner: boolean,
+): boolean {
+  return !d.hosting && !owner && !(d.joined && isReachedWith(d.minPeople, d.participantCount))
 }

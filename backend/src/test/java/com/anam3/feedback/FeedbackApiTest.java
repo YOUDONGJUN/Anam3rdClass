@@ -14,16 +14,16 @@ import org.junit.jupiter.api.Test;
 import com.anam3.support.ApiTestSupport;
 
 /**
- * 3교시 후기. T0 = 3월 2일 18:00 (한국 시간). 모임은 20:00, 후기는 다음 날 0시(= T0 + 6시간)부터 7일 동안 받는다.
+ * 3교시 후기. T0 = 3월 2일 18:00 (한국 시간). 모임은 20:00, 후기는 다음 날 오전 9시(= T0 + 15시간)부터 7일 동안 받는다.
  */
 class FeedbackApiTest extends ApiTestSupport {
 
     private static final Duration IN_1H = Duration.ofHours(1);
     private static final Duration IN_2H = Duration.ofHours(2);
-    /** 3월 3일 01:00 (한국 시간): 다음 날이라 후기를 받는다 */
-    private static final Instant NEXT_DAY = T0.plus(Duration.ofHours(7));
-    /** 3월 10일 0시 (한국 시간): 후기 받는 기간이 끝난다 */
-    private static final Instant CLOSES = Instant.parse("2026-03-09T15:00:00Z");
+    /** 3월 3일 10:00 (한국 시간): 다음 날 오전 9시가 지나 후기를 받는다 */
+    private static final Instant NEXT_DAY = T0.plus(Duration.ofHours(16));
+    /** 3월 10일 09:00 (한국 시간): 후기 받는 기간이 끝난다 */
+    private static final Instant CLOSES = Instant.parse("2026-03-10T00:00:00Z");
 
     private static final String GOOD = "{\"met\":true,\"rating\":\"GOOD\"}";
     private static final String BAD = "{\"met\":true,\"rating\":\"BAD\"}";

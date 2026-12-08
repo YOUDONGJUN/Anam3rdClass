@@ -167,4 +167,20 @@ class MemoryApiTest extends ApiTestSupport {
         delete("/api/me", anam).andExpect(status().isNoContent());
         get(base(), host).andExpect(jsonPath("$.items", hasSize(0)));
     }
+
+    @Test
+    void 함께한_원우는_모두_공개_추억을_함께한_원우만으로_좁힌다() throws Exception {
+        gathered();
+        long id = ((Number) read(create(anam, "2차까지 완주", "PUBLIC", upload(anam, 1)).andExpect(status().isCreated()),
+                "$.id")).longValue();
+        get("/api/memories", horang).andExpect(jsonPath("$.items", hasSize(1)))
+                .andExpect(jsonPath("$.items[0].canNarrow").value(false));
+        get(base(), host).andExpect(jsonPath("$.items[0].canNarrow").value(true));
+
+        post("/api/memories/" + id + "/narrow", horang, null).andExpect(status().isForbidden());
+        post("/api/memories/" + id + "/narrow", host, null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.visibility").value("PARTICIPANTS"))
+                .andExpect(jsonPath("$.canNarrow").value(false));
+        get("/api/memories", horang).andExpect(jsonPath("$.items", hasSize(0)));
+    }
 }

@@ -52,7 +52,7 @@ export function PushPromptCard() {
         {state === 'ios-install' ? (
           <p className="mt-0.5 text-[13px] leading-snug text-ink-3">
             아이폰은 사파리 공유 버튼 › <b className="font-semibold text-ink-2">홈 화면에 추가</b> 후, 홈 화면에서 열어{' '}
-            <Link to="/me" className="hit font-semibold text-accent-ink underline underline-offset-2">
+            <Link to="/me#push-settings" className="hit font-semibold text-accent-ink underline underline-offset-2">
               내 정보
             </Link>
             에서 켜요

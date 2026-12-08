@@ -297,6 +297,8 @@ class ChatApiTest extends ApiTestSupport {
         get("/api/me/chats", host).andExpect(jsonPath("$.rooms[0].lastPreview").value("박호랑님이 들어왔어요"))
                 .andExpect(jsonPath("$.rooms[0].lastSender").value(nullValue()))
                 .andExpect(jsonPath("$.totalUnread").value(0));
+        // 내가 한 일이면 "나님이"가 아니라 "내가"
+        get("/api/me/chats", horang).andExpect(jsonPath("$.rooms[0].lastPreview").value("내가 들어왔어요"));
 
         // 안내 줄은 들어온 사람도 지울 수 없다
         long joinNotice = ((Number) read(get(url(), anam), "$.messages[0].id")).longValue();
@@ -581,6 +583,8 @@ class ChatApiTest extends ApiTestSupport {
     @Test
     void 주소를_받은_사람만_보내고_안_보낸_사진은_하루_뒤_지운다() throws Exception {
         twoJoined();
+        // 사흘 동안 톡방에 쓸 수 있게 성사시킨다 (모이지 못한 3교시 톡방은 모임 시간이 지나면 읽기만 된다)
+        post("/api/meetups/" + meetupId + "/join", horang, null).andExpect(status().isOk());
         String key = upload(anam, new byte[] {1});
         // 남이 받은 사진 이름으로는 보낼 수 없다
         post(url(), host, "{\"photoKeys\":[\"" + key + "\"]}").andExpect(status().isBadRequest())

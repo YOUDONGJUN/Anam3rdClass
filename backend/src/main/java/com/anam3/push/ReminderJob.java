@@ -27,10 +27,12 @@ public class ReminderJob {
     private final com.anam3.ops.ErrorLogService errorLog;
     private final com.anam3.hand.HandService hands;
     private final com.anam3.meetup.MeetupSeriesService series;
+    private final com.anam3.settlement.SettlementService settlements;
 
     public ReminderJob(PushNotifier notifier, NotificationService notifications, MeetupService meetupService,
             PhotoUploads photoUploads, com.anam3.ops.ErrorLogService errorLog, com.anam3.hand.HandService hands,
-            com.anam3.meetup.MeetupSeriesService series) {
+            com.anam3.meetup.MeetupSeriesService series, com.anam3.settlement.SettlementService settlements) {
+        this.settlements = settlements;
         this.series = series;
         this.errorLog = errorLog;
         this.hands = hands;
@@ -66,6 +68,12 @@ public class ReminderJob {
         } catch (RuntimeException e) {
             log.warn("정기 3교시 다음 회차를 열다가 문제가 생겼습니다", e);
             errorLog.recordServer(e, "작업: 정기 3교시 다음 회차를 열다가");
+        }
+        try {
+            settlements.autoRemind();
+        } catch (RuntimeException e) {
+            log.warn("정산을 저절로 다시 알리다가 문제가 생겼습니다", e);
+            errorLog.recordServer(e, "작업: 정산을 저절로 다시 알리다가");
         }
         try {
             notifier.announceHeld();

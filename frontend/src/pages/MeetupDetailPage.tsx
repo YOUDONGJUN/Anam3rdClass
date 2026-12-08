@@ -23,7 +23,6 @@ import {
   Repeat,
   Share2,
   Trash2,
-  UserMinus,
   UserPlus,
   Users,
   Wallet,
@@ -34,13 +33,13 @@ import {
   useAddSeats,
   useChatRooms,
   useDeleteMeetup,
-  useHostTool,
   useMeetup,
   useMeetupAction,
   useMyMeetups,
+  useResumeSeries,
   useStopSeries,
 } from '../api/queries'
-import type { MeetupDetail } from '../api/types'
+import type { MeetupDetail, PersonView } from '../api/types'
 import { CategoryBadges } from '../components/CategoryBadge'
 import { FeedbackCard } from '../components/FeedbackCard'
 import { MeetupMemoriesCard } from '../components/MeetupMemoriesCard'
@@ -48,6 +47,7 @@ import { MeetupOptionTags } from '../components/MeetupOptionTags'
 import { OverlapNote } from '../components/OverlapNote'
 import { ParticipantRoute } from '../components/LineGauge'
 import { PersonName } from '../components/PersonName'
+import { HandOverSheet, PersonManageSheet } from '../components/PersonManageSheet'
 import { PurposeTags } from '../components/PurposeTags'
 import { ReportDialog, type ReportTargetInfo } from '../components/ReportDialog'
 import { SettlementCard } from '../components/SettlementCard'
@@ -58,13 +58,14 @@ import { LinkifiedText } from '../components/LinkifiedText'
 import { StatusPill } from '../components/StatusPill'
 import { Button, ErrorState, Spinner } from '../components/ui'
 import { buttonClass, cardClass } from '../components/styles'
-import { useToast } from '../components/toastContext'
-import { useNow } from '../lib/hooks'
-import { downloadIcs, googleCalendarUrl, type CalendarEvent } from '../lib/calendar'
+import { useRaisedToasts, useToast } from '../components/toastContext'
+import { useConfirm } from '../components/confirmContext'
+import { useElementHeight, useNow } from '../lib/hooks'
+import { buildIcs, downloadIcs, googleCalendarUrl, type CalendarEvent } from '../lib/calendar'
 import { readRevealSeen, shouldReveal } from '../lib/reveal'
 import { useServiceName } from '../lib/useServiceName'
 import { CATEGORY, findOverlap, hiddenNamesNote, isLive, maskedNameHint, joinConfirmMessage, markNameNoticeSeen, seatsCaption, seenNameNotice, seatsToAdd, showsLateJoin, sortCategories, weeklyLabelOf } from '../lib/meetup'
-import { isApp } from '../lib/native'
+import { isApp, isIosApp, shareTextFile } from '../lib/native'
 import { affiliation } from '../lib/person'
 import { formatClock, formatDate, formatDateTime, formatRemaining } from '../lib/time'
 import { PlaceCard } from '../components/PlaceCard'
@@ -135,7 +136,7 @@ function StateNote({ m, now }: { m: MeetupDetail; now: Date }) {
       body = m.canConfirm
         ? `더 기다리거나, 지금 ${m.participantCount}명으로 바로 확정할 수 있어요`
         : m.joined
-          ? '성사되면 참여자끼리 실명·단톡방 공개'
+          ? '성사되면 참여자끼리 실명이 공개돼요'
           : '성사 전까지 내 이름은 가려져요'
       break
     case 'CONFIRMED':
@@ -143,20 +144,16 @@ function StateNote({ m, now }: { m: MeetupDetail; now: Date }) {
       title = m.minPeople === null ? '인원 상관없이 무조건 진행해요' : '성사된 3교시예요'
       body = m.joined
         ? [
-            m.participantCount < 2
-              ? '함께할 원우를 기다리고 있어요'
-              : m.openChatUrl
-                ? '단톡방에서 만나요. 이제 서로 실명이 보여요'
-                : m.hosting
-                  ? '이제 서로 실명이 보여요. 아래에서 단톡방 링크를 넣어 주세요'
-                  : '이제 서로 실명이 보여요. 단톡방 링크는 곧 올라와요',
+            m.participantCount < 2 ? '함께할 원우를 기다리고 있어요' : '이제 서로 실명이 보여요. 톡방에서 이야기해요',
             // 마감이 지나면 참여 취소 버튼이 사라진다 — 까닭을 알려 준다
-            !m.hosting && !m.canLeave ? '마감이 지나 참여 취소는 안 돼요. 못 가게 되면 단톡방에 알려 주세요' : '',
+            !m.hosting && !m.canLeave ? '마감이 지나 참여 취소는 안 돼요. 못 가게 되면 톡방에 알려 주세요' : '',
+            // 연 사람이 시간을 옮기거나 되살렸으면 모임 전까지 나갈 수 있다
+            m.lateLeave === 'REOPENED' ? '연 사람이 일정을 바꿔서 모임 전까지 나갈 수 있어요 (나간 횟수에 세지 않아요)' : '',
           ]
             .filter(Boolean)
             .join('. ')
         : m.canJoin
-          ? '지금 참여하면 바로 실명·단톡방이 열려요'
+          ? '지금 참여하면 바로 서로 실명이 보여요'
           : m.canWait
             ? m.waiting
               ? '자리가 나면 바로 알려 드릴게요. 먼저 참여하는 원우가 타요'
@@ -215,9 +212,13 @@ function StateNote({ m, now }: { m: MeetupDetail; now: Date }) {
   )
 }
 
-/** 캘린더에 넣기: 웹은 구글 캘린더 · 캘린더 파일(1시간 전 알림), 앱은 구글 캘린더 */
+/**
+ * 캘린더에 넣기: 웹은 구글 캘린더 · 캘린더 파일(1시간 전 알림). 안드로이드 앱은 구글 캘린더,
+ * 아이폰 앱은 캘린더 파일을 공유 창으로 넘긴다 (Apple 캘린더)
+ */
 function CalendarCard({ m }: { m: MeetupDetail }) {
   const brand = useServiceName()
+  const toast = useToast()
   const event: CalendarEvent = {
     brand,
     id: m.id,
@@ -235,7 +236,7 @@ function CalendarCard({ m }: { m: MeetupDetail }) {
         <span className="min-w-0">
           <span className="block text-[15px] font-bold text-ink">캘린더에 넣어 두기</span>
           <span className="block text-[13px] text-ink-3">
-            {isApp ? '구글 캘린더로 열려요' : '파일로 넣으면 1시간 전에 알려 줘요'}
+            {isApp && !isIosApp ? '구글 캘린더로 열려요' : '파일로 넣으면 1시간 전에 알려 줘요'}
           </span>
         </span>
       </span>
@@ -254,6 +255,20 @@ function CalendarCard({ m }: { m: MeetupDetail }) {
             캘린더 파일
           </Button>
         )}
+        {isIosApp && (
+          <Button
+            variant="secondary"
+            size="sm"
+            className="flex-1 sm:flex-none"
+            onClick={() =>
+              void shareTextFile(buildIcs(event), `anam3-${m.id}.ics`, '캘린더에 넣기').catch(
+                (e: Error) => toast.show(e.message, 'error'),
+              )
+            }
+          >
+            Apple 캘린더
+          </Button>
+        )}
       </span>
     </section>
   )
@@ -263,6 +278,8 @@ function CalendarCard({ m }: { m: MeetupDetail }) {
 /** 정기 3교시: 매주 언제 · 다음 회차 · (연 사람) 그만 열기 */
 function SeriesRow({ m }: { m: MeetupDetail }) {
   const stop = useStopSeries()
+  const resume = useResumeSeries()
+  const confirm = useConfirm()
   const toast = useToast()
   const s = m.series
   if (!s) return null
@@ -282,8 +299,9 @@ function SeriesRow({ m }: { m: MeetupDetail }) {
             type="button"
             disabled={stop.isPending}
             className="hit text-[13px] font-semibold text-ink-3 underline underline-offset-2 hover:text-danger-ink"
-            onClick={() => {
-              if (!window.confirm('매주 다시 열기를 멈출까요? 이번 회차는 그대로예요.')) return
+            onClick={async () => {
+              if (!(await confirm({ title: '매주 다시 열기를 멈출까요?', body: ['이번 회차는 그대로예요'], confirmLabel: '멈추기' })))
+                return
               stop.mutate(m.id, {
                 onSuccess: () => toast.show('다음 주부터는 열지 않아요'),
                 onError: (e) => toast.show(e.message, 'error'),
@@ -291,6 +309,22 @@ function SeriesRow({ m }: { m: MeetupDetail }) {
             }}
           >
             그만 열기
+          </button>
+        )}
+        {/* 두 회차 연속 모이지 않아 멈췄거나 직접 멈춘 정기를 다시 켠다 */}
+        {s.canResume && (
+          <button
+            type="button"
+            disabled={resume.isPending}
+            className="hit text-[13px] font-semibold text-accent-ink underline underline-offset-2"
+            onClick={() =>
+              resume.mutate(m.id, {
+                onSuccess: () => toast.show('다음 주부터 다시 열어요', 'ok'),
+                onError: (e) => toast.show(e.message, 'error'),
+              })
+            }
+          >
+            다시 매주 열기
           </button>
         )}
       </dd>
@@ -301,15 +335,20 @@ function SeriesRow({ m }: { m: MeetupDetail }) {
 function WaitlistCard({ m }: { m: MeetupDetail }) {
   const addSeats = useAddSeats()
   const toast = useToast()
+  const confirm = useConfirm()
   const count = m.waitCount ?? 0
   // 자리가 남아 있으면 보이지 않는다 (기다리던 원우에게 이미 알림이 갔다)
   if (count === 0 || m.maxPeople === null || !isLive(m.status) || m.participantCount < m.maxPeople) return null
   const add = m.canAddSeats ? seatsToAdd(m.maxPeople, count) : 0
-  function expand() {
+  async function expand() {
     if (m.maxPeople === null || add === 0) return
     const next = m.maxPeople + add
-    if (!window.confirm(`정원을 ${m.maxPeople}명에서 ${next}명으로 늘릴까요?\n\n기다리는 ${count}명에게 바로 알림이 가요. 먼저 참여하는 원우가 타요.`))
-      return
+    const ok = await confirm({
+      title: `정원을 ${m.maxPeople}명에서 ${next}명으로 늘릴까요?`,
+      body: [`기다리는 ${count}명에게 바로 알림이 가요`, '먼저 참여하는 원우가 타요'],
+      confirmLabel: '늘리기',
+    })
+    if (!ok) return
     addSeats.mutate(
       { id: m.id, maxPeople: next },
       {
@@ -334,7 +373,7 @@ function WaitlistCard({ m }: { m: MeetupDetail }) {
         </span>
       </span>
       {add > 0 && (
-        <Button size="sm" className="w-full shrink-0 sm:w-auto" loading={addSeats.isPending} onClick={expand}>
+        <Button size="sm" className="w-full shrink-0 sm:w-auto" loading={addSeats.isPending} onClick={() => void expand()}>
           <UserPlus className="size-4" aria-hidden />
           정원 +{add}
         </Button>
@@ -350,8 +389,8 @@ export function MeetupDetailPage() {
   const chats = useChatRooms()
   const action = useMeetupAction()
   const removeMeetup = useDeleteMeetup()
-  const hostTool = useHostTool()
   const toast = useToast()
+  const confirm = useConfirm()
   const navigate = useNavigate()
   const now = useNow()
   // 뒤로 버튼 이름: 온 곳(내 3교시 · 알림 …)을 알면 그 이름, 바로 열었으면 3교시 목록으로 간다
@@ -363,6 +402,13 @@ export function MeetupDetailPage() {
   /** 방금 "지금 인원으로 확정"을 눌렀으면 성사 도장이 쾅 찍힌다 */
   const [justConfirmed, setJustConfirmed] = useState(false)
   const [reporting, setReporting] = useState<ReportTargetInfo | null>(null)
+  /** 원우 관리 창 (연 사람 · 운영진이 참여자 옆 ⋯ 를 눌렀다) */
+  const [managing, setManaging] = useState<PersonView | null>(null)
+  /** 연 사람이 못 가게 됐다: 넘길 원우 고르기 */
+  const [handingOver, setHandingOver] = useState(false)
+  /** 모바일 아래 고정 행동 바의 높이 — 그만큼 아래 여백을 두고, 알림 메시지를 그 위로 올린다 */
+  const [barRef, barHeight] = useElementHeight<HTMLDivElement>()
+  useRaisedToasts(barHeight > 0 ? barHeight + 8 : 0)
   /** 이름 공개를 이미 본 3교시 (화면을 연 때 한 번 읽는다 — 보는 중에 성사되면 그 자리에서 보인다) */
   const [revealSeen] = useState(readRevealSeen)
   const [revealClosed, setRevealClosed] = useState<number | null>(null)
@@ -413,15 +459,23 @@ export function MeetupDetailPage() {
   const chatUnread = chats.data?.rooms.find((r) => r.meetupId === m.id)?.unread ?? 0
   /** 지난 3교시를 그대로 다시 열기 (연 사람·함께한 사람) */
   const canReopen = m.joined && !live && !m.canConfirm
+  /** 막 연 3교시에 아직 나 혼자: 가장 큰 버튼은 빈 톡방이 아니라 사람을 모으는 알리기 */
+  const alone = m.hosting && live && m.participantCount <= 1
   /** 무산된 3교시를 되살리는 확정인지 */
   const reviving = m.status === 'FAILED'
   /** 참여(·빈자리 대기)하려는데 내 다른 3교시와 시간이 겹친다 — 누르기 전에 까닭을 보여 준다 */
   const clash =
     m.canJoin || (m.canWait && !m.waiting) ? findOverlap(mine.data ?? [], new Date(m.meetAt), m.id) : null
 
-  function remove() {
-    const others = (m?.participantCount ?? 0) > 1 ? '\n• 참여자의 참여·정산·후기 기록도 함께 지워져요' : ''
-    if (!window.confirm(`3교시를 지울까요?\n\n• 목록과 기록에서 아예 사라져요${others}\n• 되돌릴 수 없어요`)) return
+  async function remove() {
+    const others = (m?.participantCount ?? 0) > 1 ? ['참여자의 참여·정산·후기 기록도 함께 지워져요'] : []
+    const ok = await confirm({
+      title: '3교시를 지울까요?',
+      body: ['목록과 기록에서 아예 사라져요', ...others, '되돌릴 수 없어요'],
+      confirmLabel: '지우기',
+      danger: true,
+    })
+    if (!ok) return
     removeMeetup.mutate(id, {
       onSuccess: () => {
         toast.show('3교시를 지웠어요', 'ok')
@@ -431,30 +485,63 @@ export function MeetupDetailPage() {
     })
   }
 
-  function run(kind: MeetupActionKind) {
-    if (kind === 'cancel' && !window.confirm('3교시를 취소할까요? 참여자들에게는 "취소됨"으로 보여요.')) return
+  async function run(kind: MeetupActionKind) {
     if (
-      kind === 'leave' &&
-      !window.confirm(
-        m?.status === 'CONFIRMED'
-          ? '참여를 취소할까요?\n\n• 성사된 3교시에서 30일 동안 3번 나가면, 한동안 이미 성사된 3교시에는 참여할 수 없어요'
-          : '참여를 취소할까요?',
-      )
+      kind === 'cancel' &&
+      !(await confirm({
+        title: '3교시를 취소할까요?',
+        body: [
+          '참여자들에게는 "취소됨"으로 보여요',
+          ...(m?.hosting && (m?.participantCount ?? 0) > 1 ? ['못 가게 된 거라면 취소 대신 연 사람을 넘길 수 있어요'] : []),
+        ],
+        confirmLabel: '취소하기',
+        cancelLabel: '그대로 두기',
+        danger: true,
+      }))
     )
       return
-    // 마감 뒤(중간 합류) 참여는 되돌릴 수 없어서 한 번 더 묻는다
+    if (
+      kind === 'leave' &&
+      !(await confirm({
+        title: '참여를 취소할까요?',
+        body:
+          m?.lateLeave === 'REOPENED'
+            ? ['연 사람이 일정을 바꿔서, 이번에는 나간 횟수에 세지 않아요']
+            : m?.status === 'CONFIRMED'
+              ? [
+                  ...(m.lateLeave === 'AVOIDING' ? ['마감 뒤라 연 사람에게 나갔다고 알림이 가요'] : []),
+                  '성사된 3교시에서 30일 동안 3번 나가면, 한동안 이미 성사된 3교시에는 참여할 수 없어요',
+                ]
+              : [],
+        confirmLabel: '참여 취소',
+        cancelLabel: '그대로 두기',
+      }))
+    )
+      return
     // 실명이 언제 보이는지 · 마감 뒤 참여는 되돌릴 수 없다는 것을 묻는다
     const ask = kind === 'join' && m ? joinConfirmMessage(m, seenNameNotice()) : null
-    if (ask && !window.confirm(ask)) return
+    if (ask && !(await confirm(ask))) return
     if (kind === 'join') markNameNoticeSeen()
     const count = m?.participantCount ?? 0
     if (
       kind === 'confirm' &&
-      !window.confirm(
+      !(await confirm(
         reviving
-          ? `무산된 3교시를 지금 ${count}명으로 다시 진행할까요?\n\n• 바로 성사되고 참여자에게 알림이 가요\n• 참여자끼리 실명과 단톡방이 열려요`
-          : `지금 ${count}명으로 확정할까요?\n\n• 최소 인원이 ${count}명으로 바뀌고 바로 성사돼요\n• 참여자끼리 실명과 단톡방이 열려요\n• 정원까지는 계속 더 참여할 수 있어요`,
-      )
+          ? {
+              title: `무산된 3교시를 지금 ${count}명으로 다시 진행할까요?`,
+              body: ['바로 성사되고 참여자에게 알림이 가요', '참여자끼리 실명이 공개돼요', '참여자는 모임 전까지 나갈 수 있어요'],
+              confirmLabel: '다시 진행',
+            }
+          : {
+              title: `지금 ${count}명으로 확정할까요?`,
+              body: [
+                `최소 인원이 ${count}명으로 바뀌고 바로 성사돼요`,
+                '참여자끼리 실명이 공개돼요',
+                '정원까지는 계속 더 참여할 수 있어요',
+              ],
+              confirmLabel: '확정',
+            },
+      ))
     )
       return
     const wasConfirmed = m?.status === 'CONFIRMED'
@@ -490,30 +577,42 @@ export function MeetupDetailPage() {
     <div className="flex flex-col gap-2.5">
       {clash && <OverlapNote meetup={clash} now={now} link />}
       {m.canJoin && (
-        <Button size="lg" loading={action.isPending} disabled={Boolean(clash)} onClick={() => run('join')} className="w-full">
+        <Button size="lg" loading={action.isPending} disabled={Boolean(clash)} onClick={() => void run('join')} className="w-full">
           나도 콜
         </Button>
       )}
       {m.canWait &&
         (m.waiting ? (
-          <Button size="lg" variant="secondary" loading={action.isPending} onClick={() => run('unwait')} className="w-full">
+          <Button size="lg" variant="secondary" loading={action.isPending} onClick={() => void run('unwait')} className="w-full">
             <BellOff className="size-5" aria-hidden />
             빈자리 알림 대기 중 · 끄기
           </Button>
         ) : (
-          <Button size="lg" loading={action.isPending} disabled={Boolean(clash)} onClick={() => run('wait')} className="w-full">
+          <Button size="lg" loading={action.isPending} disabled={Boolean(clash)} onClick={() => void run('wait')} className="w-full">
             <Bell className="size-5" aria-hidden />
             자리 나면 알림 받기
           </Button>
         ))}
       {m.canConfirm && (
-        <Button size="lg" loading={action.isPending} onClick={() => run('confirm')} className="w-full">
+        <Button size="lg" loading={action.isPending} onClick={() => void run('confirm')} className="w-full">
           <CheckCheck className="size-5" aria-hidden />
           {reviving ? `지금 ${m.participantCount}명으로 다시 진행` : `지금 ${m.participantCount}명으로 확정`}
         </Button>
       )}
       {/* 함께하는 원우끼리의 톡방 (참여하면 바로). 연 사람이 넣은 카톡 단톡방은 성사되면 옆에 */}
-      {m.joined && (
+      {alone && (
+        <div className="flex gap-2.5">
+          <Button size="lg" className="flex-1" onClick={() => setShareSheet('share')}>
+            <Share2 className="size-5" aria-hidden />
+            단톡방에 알리기
+          </Button>
+          <Link to={`/meetups/${m.id}/chat`} className={buttonClass('secondary', 'lg')}>
+            <MessagesSquare className="size-5" aria-hidden />
+            톡방
+          </Link>
+        </div>
+      )}
+      {m.joined && !alone && (
         <div className="flex gap-2.5">
           <Link to={`/meetups/${m.id}/chat`} className={buttonClass('ok', 'lg', 'flex-1')}>
             <MessagesSquare className="size-5" aria-hidden />
@@ -536,7 +635,7 @@ export function MeetupDetailPage() {
         </div>
       )}
       <div className="flex gap-2.5">
-        {live && (
+        {live && !alone && (
           <Button variant="secondary" className="flex-1" onClick={() => setShareSheet('share')}>
             <Share2 className="size-4" aria-hidden />
             공유
@@ -550,7 +649,7 @@ export function MeetupDetailPage() {
           </Link>
         )}
         {m.canLeave && (
-          <Button variant="secondary" className="flex-1" loading={action.isPending} onClick={() => run('leave')}>
+          <Button variant="secondary" className="flex-1" loading={action.isPending} onClick={() => void run('leave')}>
             참여 취소
           </Button>
         )}
@@ -560,7 +659,11 @@ export function MeetupDetailPage() {
 
 
   return (
-    <div className={hasActions ? `${clash ? 'pb-56' : 'pb-40'} lg:pb-0` : 'lg:pb-0'}>
+    <div
+      className={hasActions ? `${clash ? 'pb-56' : 'pb-40'} lg:pb-0` : 'lg:pb-0'}
+      // 아래 고정 행동 바(버튼이 여러 줄이면 높아진다)만큼 비운다. 넓은 화면은 막대가 없어 0
+      style={barHeight > 0 ? { paddingBottom: barHeight + 16 } : undefined}
+    >
       {/* 모바일: 머리의 안내판이 이어지고, 승차권이 그 위로 겹쳐 올라온다 */}
       <div className="-mx-4 -mt-6 bg-board px-2 pt-2 pb-24 sm:-mx-6 sm:px-4 lg:mx-0 lg:mt-0 lg:bg-transparent lg:p-0 lg:pb-4">
         <button
@@ -719,16 +822,17 @@ export function MeetupDetailPage() {
               participants={m.participants}
               highlightIndex={arrived}
               showSchool={m.audience === 'ALL'}
+              menuLabel={m.canCancel ? '원우 관리' : '신고·차단'}
               onPersonMenu={(p) =>
                 p.ref !== null &&
-                setReporting({
+                (m.canCancel ? setManaging(p) : setReporting({
                   type: 'MEMBER',
                   id: p.ref,
                   name: p.name,
                   label: `${p.name} · ${affiliation(p.cohortLabel, p.departmentLabel)} · ${p.school.shortName}`,
                   // 후기를 받는 동안의 사람 신고: '아쉬웠어요'라고 답했으면 서버가 "후기에서" 표시를 붙인다
                   fromFeedback: m.feedback !== null,
-                })
+                }))
               }
             />
           </section>
@@ -768,7 +872,7 @@ export function MeetupDetailPage() {
 
           {m.hosting && m.status !== 'CANCELED' && !m.openChatUrl && m.canEdit && (
             <div className={`${cardClass} px-5 py-4 text-[15px] text-ink-2`}>
-              단톡방 링크는 성사되면 참여자에게만 보여요.{' '}
+              카톡 단톡방도 쓰려면 링크를 넣어 두세요. 성사되면 참여자에게만 보여요.{' '}
               <Link to={`/meetups/${m.id}/edit`} className="font-semibold text-accent-ink underline underline-offset-4">
                 링크 넣기
               </Link>
@@ -793,17 +897,27 @@ export function MeetupDetailPage() {
               <Copy className="size-4" aria-hidden />이 3교시 다시 열기
             </Link>
           )}
-          {/* 수정: 연 사람·대학원장 / 취소: 연 사람·그 학교 교수·대학원장 */}
+          {/* 못 가게 된 연 사람: 취소하지 말고 함께하는 원우에게 넘기기 */}
+          {m.hosting && m.canCancel && m.participantCount > 1 && (
+            <Button variant="secondary" onClick={() => setHandingOver(true)}>
+              <Crown className="size-4" aria-hidden />
+              못 가게 됐어요 · 연 사람 넘기기
+            </Button>
+          )}
+          {/* 수정 · 취소: 연 사람 · 그 학교 교수 · 대학원장 */}
           {(m.canEdit || m.canCancel) && (
             <div className="flex gap-2.5">
+              {/* 연 사람은 폰에서 아래 고정 막대에 수정이 있다 — 여기서는 넓은 화면에서만 (같은 버튼이 두 번 보이지 않게) */}
               {m.canEdit && (
-                <Link to={`/meetups/${m.id}/edit`} className={buttonClass('ghost', 'md', 'flex-1')}>
-                  <Pencil className="size-4" aria-hidden />
-                  수정
-                </Link>
+                <span className={m.hosting ? 'hidden flex-1 lg:flex' : 'flex flex-1'}>
+                  <Link to={`/meetups/${m.id}/edit`} className={buttonClass('ghost', 'md', 'flex-1')}>
+                    <Pencil className="size-4" aria-hidden />
+                    수정
+                  </Link>
+                </span>
               )}
               {m.canCancel && (
-                <Button variant="danger" className="flex-1" loading={action.isPending} onClick={() => run('cancel')}>
+                <Button variant="danger" className="flex-1" loading={action.isPending} onClick={() => void run('cancel')}>
                   3교시 취소
                 </Button>
               )}
@@ -813,7 +927,7 @@ export function MeetupDetailPage() {
           {m.canDelete && (
             <button
               type="button"
-              onClick={remove}
+              onClick={() => void remove()}
               disabled={removeMeetup.isPending}
               className="inline-flex h-10 items-center justify-center gap-1.5 self-center rounded-lg px-3 text-sm font-semibold text-ink-3 hover:bg-danger-soft hover:text-danger-ink disabled:opacity-50 lg:self-start"
             >
@@ -831,80 +945,37 @@ export function MeetupDetailPage() {
       {shareSheet && <ShareSheet m={m} mode={shareSheet} onClose={() => setShareSheet(null)} />}
 
       {reporting && (
-        <ReportDialog
-          key={`${reporting.type}-${reporting.id}`}
-          target={reporting}
-          onClose={() => setReporting(null)}
-          hostTools={
-            reporting.type === 'MEMBER' && !reporting.left && (m.canCancel || (m.hosting && m.canEdit))
-              ? (close) => (
-                  <div className="flex gap-2">
-                    {m.canCancel && (
-                      <Button
-                        variant="secondary"
-                        className="flex-1"
-                        loading={hostTool.isPending}
-                        onClick={() => {
-                          if (
-                            !window.confirm(
-                              `${reporting.name ?? '이 원우'} 님을 내보낼까요?\n\n• 이 3교시에 다시 참여할 수 없어요\n• 내보냈다고 알림이 가요`,
-                            )
-                          )
-                            return
-                          hostTool.mutate(
-                            { id: m.id, ref: reporting.id, kind: 'kick' },
-                            {
-                              onSuccess: () => {
-                                toast.show('내보냈어요', 'ok')
-                                close()
-                              },
-                              onError: (e) => toast.show(e.message, 'error'),
-                            },
-                          )
-                        }}
-                      >
-                        <UserMinus className="size-4" aria-hidden />
-                        내보내기
-                      </Button>
-                    )}
-                    {m.hosting && m.canEdit && (
-                      <Button
-                        variant="secondary"
-                        className="flex-1"
-                        loading={hostTool.isPending}
-                        onClick={() => {
-                          if (
-                            !window.confirm(
-                              `${reporting.name ?? '이 원우'} 님에게 연 사람을 넘길까요?\n\n• 넘겨받은 원우가 수정·취소·확정을 맡아요\n• 나는 참여자로 남아요`,
-                            )
-                          )
-                            return
-                          hostTool.mutate(
-                            { id: m.id, ref: reporting.id, kind: 'transfer' },
-                            {
-                              onSuccess: () => {
-                                toast.show('연 사람을 넘겼어요', 'ok')
-                                close()
-                              },
-                              onError: (e) => toast.show(e.message, 'error'),
-                            },
-                          )
-                        }}
-                      >
-                        <Crown className="size-4" aria-hidden />
-                        연 사람 넘기기
-                      </Button>
-                    )}
-                  </div>
-                )
-              : undefined
-          }
+        <ReportDialog key={`${reporting.type}-${reporting.id}`} target={reporting} onClose={() => setReporting(null)} />
+      )}
+
+      {managing && (
+        <PersonManageSheet
+          m={m}
+          person={managing}
+          onClose={() => setManaging(null)}
+          onReport={() => {
+            const p = managing
+            setManaging(null)
+            if (p.ref === null) return
+            setReporting({
+              type: 'MEMBER',
+              id: p.ref,
+              name: p.name,
+              label: `${p.name} · ${affiliation(p.cohortLabel, p.departmentLabel)} · ${p.school.shortName}`,
+              fromFeedback: m.feedback !== null,
+            })
+          }}
         />
       )}
 
+      {handingOver && <HandOverSheet m={m} onClose={() => setHandingOver(false)} />}
+
       {/* 모바일: 하단 고정 행동 바 (상세에서는 하단 메뉴 대신 이것만) */}
       {hasActions && (
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface px-4 pt-3 pb-[calc(16px+env(safe-area-inset-bottom))] shadow-[0_-8px_20px_-16px_rgb(0_0_0/0.4)] lg:hidden">
+        <div
+          ref={barRef}
+          className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface px-4 pt-3 pb-[calc(16px+env(safe-area-inset-bottom))] shadow-[0_-8px_20px_-16px_rgb(0_0_0/0.4)] lg:hidden"
+        >
           {actions}
         </div>
       )}

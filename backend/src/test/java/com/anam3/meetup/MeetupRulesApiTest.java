@@ -72,7 +72,9 @@ class MeetupRulesApiTest extends ApiTestSupport {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.meetAt").value(later.toString()))
                 .andExpect(jsonPath("$.deadlineAt").value(T0.plus(IN_1H).toString()));
-        get("/api/meetups/" + id, anam).andExpect(jsonPath("$.canLeave").value(false));
+        // 새 참여는 열리지 않지만, 약속이 바뀌었으니 참여자는 모임 전까지 나갈 수 있다 (횟수에 세지 않는다)
+        get("/api/meetups/" + id, anam).andExpect(jsonPath("$.canLeave").value(true))
+                .andExpect(jsonPath("$.lateLeave").value("REOPENED"));
         get("/api/meetups/" + id, horang).andExpect(jsonPath("$.canJoin").value(false));
 
         // 마감보다 앞으로는 못 옮긴다

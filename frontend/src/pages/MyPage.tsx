@@ -47,6 +47,7 @@ import { SchoolBadge } from '../components/SchoolBadge'
 import { Button, Field, FormError, Segmented } from '../components/ui'
 import { cardClass, inputClass } from '../components/styles'
 import { useToast } from '../components/toastContext'
+import { useConfirm } from '../components/confirmContext'
 import { contactLine } from '../lib/contacts'
 import { PASSWORD_RULE, passwordProblem } from '../lib/password'
 import {
@@ -289,6 +290,7 @@ function ProfileSheet({ member, onClose }: { member: Member; onClose: () => void
   const ref = useRef<HTMLDialogElement>(null)
   const save = useUpdateMyProfile()
   const toast = useToast()
+  const confirm = useConfirm()
   const [name, setName] = useState(member.name)
   const [cohort, setCohort] = useState(String(member.cohort))
   const [departmentId, setDepartmentId] = useState<number | null>(member.departmentId)
@@ -310,7 +312,7 @@ function ProfileSheet({ member, onClose }: { member: Member; onClose: () => void
   const affiliationChanged = Number(cohort) !== member.cohort || departmentId !== member.departmentId
   const changed = affiliationChanged || (nameEditable && name.trim() !== member.name)
 
-  function submit(e: FormEvent) {
+  async function submit(e: FormEvent) {
     e.preventDefault()
     setError(null)
     if (nameEditable && !name.trim()) return setError('이름을 입력해 주세요')
@@ -318,11 +320,13 @@ function ProfileSheet({ member, onClose }: { member: Member; onClose: () => void
     if (
       member.role === 'USER' &&
       affiliationChanged &&
-      !window.confirm(
-        cohortFixed
-          ? '학과는 30일에 한 번 바꿀 수 있어요.\n이대로 바꿀까요?'
-          : '내일부터는 기수를 직접 못 바꿔요. 기수와 학과가 맞는지 한 번 더 확인해 주세요.\n이대로 바꿀까요?',
-      )
+      !(await confirm({
+        title: '이대로 바꿀까요?',
+        body: cohortFixed
+          ? ['학과는 30일에 한 번 바꿀 수 있어요']
+          : ['내일부터는 기수를 직접 못 바꿔요', '기수와 학과가 맞는지 한 번 더 확인해 주세요'],
+        confirmLabel: '바꾸기',
+      }))
     )
       return
     save.mutate(
@@ -581,6 +585,7 @@ export function MyPage() {
   const withdraw = useWithdraw()
   const logoutOthers = useLogoutOthers()
   const toast = useToast()
+  const confirm = useConfirm()
   const navigate = useNavigate()
   const [editing, setEditing] = useState(false)
   const [changingPassword, setChangingPassword] = useState(false)
@@ -595,13 +600,21 @@ export function MyPage() {
   if (!member) return null
   const supportEmail = config.data?.supportEmail
 
-  function confirmWithdraw() {
-    if (
-      !window.confirm(
-        '정말 탈퇴할까요?\n\n• 이름·이메일·카카오 연결이 바로 지워지고 되돌릴 수 없어요\n• 내가 연, 아직 모이기 전인 3교시는 취소돼요\n• 모집 중인 3교시에서는 빠져요\n\n같은 학교 이메일로 다시 가입할 수 있어요.',
-      )
-    )
-      return
+  async function confirmWithdraw() {
+    const ok = await confirm({
+      title: '정말 탈퇴할까요?',
+      body: [
+        '이름·이메일·로그인 연결이 바로 지워지고 되돌릴 수 없어요',
+        '내가 연, 아직 모이기 전인 3교시는 함께하는 원우에게 넘어가요 (아무도 없으면 취소돼요)',
+        '모집 중인 3교시에서는 빠져요',
+        '내가 계산한 정산은 닫혀요',
+        '같은 학교 이메일로 다시 가입할 수 있어요',
+      ],
+      confirmLabel: '탈퇴하기',
+      cancelLabel: '그만두기',
+      danger: true,
+    })
+    if (!ok) return
     withdraw.mutate(undefined, {
       onSuccess: () => {
         signOut()
@@ -612,8 +625,13 @@ export function MyPage() {
     })
   }
 
-  function confirmLogoutOthers() {
-    if (!window.confirm('다른 폰 · PC 에서 모두 로그아웃할까요?\n\n이 기기는 그대로 쓰고, 다른 기기로는 알림도 가지 않아요.')) return
+  async function confirmLogoutOthers() {
+    const ok = await confirm({
+      title: '다른 폰 · PC 에서 모두 로그아웃할까요?',
+      body: ['이 기기는 그대로 써요', '다른 기기로는 알림도 가지 않아요'],
+      confirmLabel: '로그아웃',
+    })
+    if (!ok) return
     logoutOthers.mutate(currentPushToken() ?? currentWebEndpoint(), {
       onSuccess: () => toast.show('다른 기기에서 모두 로그아웃했어요'),
       onError: (e) => toast.show(e.message, 'error'),
@@ -729,6 +747,8 @@ export function MyPage() {
             <span className="flex gap-1.5">
               <LoginMethod on={member.kakaoLinked} label="카카오" />
               <LoginMethod on={member.hasPassword} label="이메일" />
+              {/* Apple 은 아이폰 앱에서만 — 이은 사람에게만 보인다 */}
+              {member.appleLinked && <LoginMethod on label="Apple" />}
             </span>
             {member.email &&
               (member.hasPassword ? (
@@ -783,7 +803,7 @@ export function MyPage() {
             <span className="ml-auto truncate text-sm font-medium text-ink-3">{supportEmail}</span>
           </a>
         )}
-        <button type="button" onClick={confirmLogoutOthers} disabled={logoutOthers.isPending} className={rowClass}>
+        <button type="button" onClick={() => void confirmLogoutOthers()} disabled={logoutOthers.isPending} className={rowClass}>
           <MonitorSmartphone className="size-5 text-ink-3" aria-hidden />
           다른 기기에서 모두 로그아웃
           <span className="ml-auto hidden text-sm font-medium text-ink-3 sm:inline">폰을 잃어버렸을 때</span>
@@ -809,7 +829,7 @@ export function MyPage() {
         <div className="flex justify-center">
           <button
             type="button"
-            onClick={confirmWithdraw}
+            onClick={() => void confirmWithdraw()}
             disabled={withdraw.isPending}
             className="inline-flex h-10 items-center gap-1.5 rounded-lg px-3 text-sm font-semibold text-ink-3 underline-offset-4 hover:text-danger-ink hover:underline disabled:opacity-50"
           >

@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import {
   useAdminMemberAction,
+  useAdminMemberActivity,
   useAdminMembers,
   useAdminSchools,
   useAssignEmail,
@@ -35,6 +36,7 @@ import { SchoolBadge } from '../../components/SchoolBadge'
 import { Button, EmptyState, ErrorState, Field, FormError, Spinner } from '../../components/ui'
 import { cardClass, inputClass } from '../../components/styles'
 import { useToast } from '../../components/toastContext'
+import { useConfirm } from '../../components/confirmContext'
 import {
   countByCohort,
   countByDepartment,
@@ -262,6 +264,7 @@ function SanctionSection({ m, onWarn, canWarn }: { m: AdminMember; onWarn: () =>
   const history = useMemberSanctions(m.id)
   const revoke = useRevokeSanction()
   const toast = useToast()
+  const confirm = useConfirm()
   const next = nextSanction(m.strikes)
   return (
     <section className="flex flex-col gap-3 border-t border-line pt-5">
@@ -311,8 +314,8 @@ function SanctionSection({ m, onWarn, canWarn }: { m: AdminMember; onWarn: () =>
                   type="button"
                   className="hit shrink-0 rounded-lg px-2 py-1 text-[13px] font-semibold text-ink-2 hover:bg-surface-2"
                   disabled={revoke.isPending}
-                  onClick={() => {
-                    if (!window.confirm('이 경고를 취소할까요?\n\n• 단계에서 빠져요\n• 이 경고로 걸린 정지는 풀려요')) return
+                  onClick={async () => {
+                    if (!(await confirm('이 경고를 취소할까요?\n\n• 단계에서 빠져요\n• 이 경고로 걸린 정지는 풀려요'))) return
                     revoke.mutate(h.id, {
                       onSuccess: () => toast.show('경고를 취소했어요', 'ok'),
                       onError: (e) => toast.show(e.message, 'error'),
@@ -533,10 +536,65 @@ function MembersGrid({ list, onOpen }: { list: AdminMember[]; onOpen: (m: AdminM
 
 // ---------------- 원우: 관리 창 ----------------
 
+/**
+ * 최근 활동 (경고 · 정지를 정하기 전에 본다): 연 3교시 · 취소 · 참여 · 내보내짐 · 안 옴 · 성사 뒤 나감.
+ * 걱정할 만한 숫자는 빨갛게
+ */
+function ActivitySection({ memberId }: { memberId: number }) {
+  const { data, isPending, isError } = useAdminMemberActivity(memberId)
+  if (isPending) return <Spinner label="활동 불러오는 중" />
+  if (isError || !data) return <p className="text-sm text-ink-3">활동을 불러오지 못했어요</p>
+  const marked = data.noShowMarked > data.noShows
+  const items: Array<{ label: string; value: string; warn?: boolean; hint?: string }> = [
+    {
+      label: '연 3교시',
+      value: `${data.hosted}개`,
+      hint: data.canceledHosted > 0 ? `취소 ${data.canceledHosted}` : undefined,
+      warn: data.canceledHosted >= 3,
+    },
+    { label: '참여', value: `${data.joined}번` },
+    { label: '내보내짐', value: `${data.kicked}번`, warn: data.kicked > 0 },
+    {
+      label: '안 왔어요',
+      value: `${data.noShows}번`,
+      hint: marked ? `표시 받음 ${data.noShowMarked}` : undefined,
+      warn: data.noShows > 0,
+    },
+    { label: `성사 뒤 나감 (${data.leaveDays}일)`, value: `${data.leftAfterReached}번`, warn: data.leftAfterReached >= 2 },
+  ]
+  return (
+    <section className="flex flex-col gap-3" aria-labelledby="member-activity-title">
+      <h3 id="member-activity-title" className="text-[15px] font-extrabold">
+        최근 {data.days}일 활동
+      </h3>
+      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        {/* 다섯 칸: 마지막 칸이 혼자 남으면 줄을 채운다 (빈 칸이 생기지 않게) */}
+        {items.map((it) => (
+          <div
+            key={it.label}
+            className={`rounded-xl px-3.5 py-2.5 last:odd:col-span-2 ${it.warn ? 'bg-danger-soft' : 'bg-surface-2'}`}
+          >
+            <dt className={`text-[12px] font-semibold ${it.warn ? 'text-danger-ink' : 'text-ink-3'}`}>{it.label}</dt>
+            <dd className={`tabular mt-0.5 text-[17px] font-extrabold ${it.warn ? 'text-danger-ink' : 'text-ink'}`}>
+              {it.value}
+              {it.hint && <span className="ml-1.5 text-[12px] font-semibold text-ink-3">{it.hint}</span>}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <p className="text-[13px] leading-relaxed text-ink-3">
+        안 왔어요: 함께한 원우 둘 이상이 후기에서 고른 3교시
+        {marked && ' · 표시 받음: 한 명이라도 고른 3교시'}
+      </p>
+    </section>
+  )
+}
+
 export function MemberDialog({ member: m, onClose }: { member: AdminMember; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null)
   const isOwner = useIsOwner()
   const toast = useToast()
+  const confirm = useConfirm()
   const action = useAdminMemberAction()
   const changeRole = useChangeRole()
   const updateProfile = useUpdateMemberProfile()
@@ -620,6 +678,7 @@ export function MemberDialog({ member: m, onClose }: { member: AdminMember; onCl
       </div>
 
       <div className="flex flex-col gap-6 px-5 py-5">
+        {!withdrawn && <ActivitySection memberId={m.id} />}
         {withdrawn && (
           <p className="rounded-xl bg-surface-2 px-4 py-3 text-sm text-ink-2">
             탈퇴한 원우예요. 개인정보는 지워졌어요.
@@ -686,13 +745,13 @@ export function MemberDialog({ member: m, onClose }: { member: AdminMember; onCl
                 variant="secondary"
                 size="sm"
                 loading={changeRole.isPending}
-                onClick={() => {
+                onClick={async () => {
                   const next = m.role === 'MANAGER' ? 'USER' : 'MANAGER'
                   const message =
                     next === 'MANAGER'
                       ? `${m.name} 님을 ${m.school.shortName} 교수로 임명할까요?\n\n${m.school.shortName} 원우·3교시·공지·신고를 관리하게 돼요.`
                       : `${m.name} 님의 교수 직책을 내려놓을까요?`
-                  if (!window.confirm(message)) return
+                  if (!(await confirm(message))) return
                   changeRole.mutate(
                     { id: m.id, role: next },
                     {
@@ -711,14 +770,15 @@ export function MemberDialog({ member: m, onClose }: { member: AdminMember; onCl
                 size="sm"
                 variant={restricted ? 'secondary' : 'danger'}
                 loading={action.isPending}
-                onClick={() => {
-                  if (restricted && !window.confirm(`${m.name} 님의 정지를 지금 풀까요?\n\n• 경고 기록은 남아요. 단계에서 빼려면 그 경고를 취소해 주세요`)) return
-                  if (!restricted && !window.confirm(`${m.name} 님의 이용을 영구 정지할까요?
+                onClick={async () => {
+                  if (restricted && !(await confirm(`${m.name} 님의 정지를 지금 풀까요?\n\n• 경고 기록은 남아요. 단계에서 빼려면 그 경고를 취소해 주세요`))) return
+                  if (!restricted && !(await confirm(`${m.name} 님의 이용을 영구 정지할까요?
 
 • 바로 로그아웃되고 다시 로그인할 수 없어요
-• 그 사람이 연, 아직 모이기 전인 3교시는 취소되고 모이기 전인 3교시에서는 빠져요${
+• 그 사람이 연, 아직 모이기 전인 3교시는 함께하는 원우에게 넘어가요 (아무도 없으면 취소)
+• 모이기 전인 3교시에서는 빠져요${
   m.role === 'MANAGER' ? '\n• 교수 직책도 풀려요. 정지를 풀어도 직책은 돌아오지 않아요' : ''
-}`)) return
+}`))) return
                   action.mutate(
                     { id: m.id, action: restricted ? 'unban' : 'ban' },
                     { onSuccess: () => toast.show(restricted ? '정지를 풀었어요' : '이용을 정지했어요', 'ok'), onError: fail },
@@ -741,11 +801,11 @@ export function MemberDialog({ member: m, onClose }: { member: AdminMember; onCl
               variant="danger"
               className="self-start"
               loading={withdrawMember.isPending}
-              onClick={() => {
+              onClick={async () => {
                 if (
-                  !window.confirm(
-                    `${m.name} 님을 탈퇴시킬까요?\n\n• 이름·이메일·카카오 연결이 지워져요\n• 연 3교시는 취소, 모집 중인 3교시에서는 빠져요\n• 같은 학교 이메일로 다시 가입할 수는 있어요`,
-                  )
+                  !(await confirm(
+                    `${m.name} 님을 탈퇴시킬까요?\n\n• 이름·이메일·로그인 연결이 지워져요\n• 연 3교시는 함께하는 원우에게 넘어가요 (아무도 없으면 취소)\n• 모집 중인 3교시에서는 빠져요\n• 같은 학교 이메일로 다시 가입할 수는 있어요`,
+                  ))
                 )
                   return
                 withdrawMember.mutate(m.id, {

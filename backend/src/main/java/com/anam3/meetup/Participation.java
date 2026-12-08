@@ -36,6 +36,10 @@ public class Participation {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
+    /** 노쇼: 후기에서 함께한 원우 둘 이상이 "안 왔다"고 골랐다 (출석·함께했던 원우에서 빠진다) */
+    @Column(name = "no_show", nullable = false)
+    private boolean noShow;
+
     protected Participation() {
     }
 
@@ -59,5 +63,13 @@ public class Participation {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+
+    public void markNoShow() {
+        this.noShow = true;
+    }
+
+    public boolean isNoShow() {
+        return noShow;
     }
 }

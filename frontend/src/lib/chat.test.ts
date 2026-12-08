@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ChatMessage, PersonView } from '../api/types'
 import { mergeMessages } from '../api/chat'
-import { groupMessages, markDeleted, mentionQuery, mentionRefsIn, nextReaction, previewOf, quoteOf, replyLabel, splitMentions, unreadCount, withReaction } from './chat'
+import { groupMessages, markDeleted, mentionQuery, mentionRefsIn, nextReaction, noticeText, previewOf, quoteOf, readOnlyText, replyLabel, splitMentions, unreadCount, withReaction } from './chat'
 import { pushRecent } from './stickers'
 
 const person = (name: string, ref: number | null): PersonView => ({
@@ -200,5 +200,27 @@ describe('splitMentions', () => {
 
   it('부른 원우가 없으면 글 그대로', () => {
     expect(splitMentions('메일은 a@b.com', [])).toEqual(['메일은 a@b.com'])
+  })
+})
+
+describe('정산 요청 줄 · 읽기만 되는 톡방', () => {
+  it('정산 요청: 1인 금액을 원 단위로 (내가 요청했으면 이름 없이)', () => {
+    expect(noticeText(msg('김고대', '2026-03-02T13:00:00Z', { kind: 'SETTLE', body: '25000' }))).toBe(
+      '💸 김고대님이 정산을 요청했어요 · 1인 25,000원',
+    )
+    expect(noticeText(msg('나', '2026-03-02T13:00:00Z', { kind: 'SETTLE', body: '25000' }))).toBe('💸 정산을 요청했어요 · 1인 25,000원')
+    // 금액을 모르면 금액 없이
+    expect(noticeText(msg('김고대', '2026-03-02T13:00:00Z', { kind: 'SETTLE', body: null }))).toBe('💸 김고대님이 정산을 요청했어요')
+    expect(noticeText(msg('김고대', '2026-03-02T13:00:00Z', { kind: 'SETTLE', body: 'x' }))).toBe('💸 김고대님이 정산을 요청했어요')
+  })
+  it('연 사람이 바뀐 줄 (넘겨받은 사람이 나면 "내가")', () => {
+    expect(noticeText(msg('박호랑', '2026-03-02T13:00:00Z', { kind: 'HOST' }))).toBe('👑 박호랑님이 연 사람이 됐어요')
+    expect(noticeText(msg('나', '2026-03-02T13:00:00Z', { kind: 'HOST' }))).toBe('👑 내가 연 사람이 됐어요')
+    expect(noticeText(msg('나', '2026-03-02T13:00:00Z', { kind: 'JOIN', body: null }))).toBe('내가 들어왔어요')
+  })
+  it('글을 못 쓰는 까닭 (서버 CHAT_CLOSED 와 같게)', () => {
+    expect(readOnlyText('CANCELED')).toContain('취소된')
+    expect(readOnlyText('DONE')).toContain('7일')
+    expect(readOnlyText('FAILED')).toContain('모이지 못한')
   })
 })

@@ -115,6 +115,11 @@ public final class MeetupDtos {
             boolean canCancel,
             boolean canJoin,
             boolean canLeave,
+            /**
+             * 마감 뒤인데 나갈 수 있는 까닭 (보통은 null): REOPENED(연 사람이 모임 시간을 옮겼거나 무산된 3교시를 되살렸다 —
+             * 나가도 횟수에 세지 않는다) · AVOIDING(내가 차단·신고한 원우가 함께 있다)
+             */
+            String lateLeave,
             Instant createdAt,
             /** 우리 기수만 모집하면 그 기수 (null 이면 누구나) */
             Integer onlyCohort,
@@ -186,6 +191,10 @@ public final class MeetupDtos {
             @Min(value = 2, message = "최대 인원은 2명 이상이에요")
             @Max(value = 30, message = "최대 인원은 30명까지예요. 더 많으면 3교시 수정에서 '최대 인원 없음'으로 바꿔 주세요")
             Integer maxPeople) {
+    }
+
+    /** 연 사람 넘기기. ref: 넘겨받을 원우의 참여 번호. leave: 못 가게 된 연 사람이 넘기면서 빠진다 (연 사람만) */
+    public record HostRequest(@NotNull(message = "넘길 원우를 골라 주세요") Long ref, Boolean leave) {
     }
 
     public record MeetupCreateRequest(

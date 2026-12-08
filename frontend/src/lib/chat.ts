@@ -1,4 +1,5 @@
-import type { ChatMessage, ChatQuote, ReactionKind } from '../api/types'
+import type { ChatMessage, ChatQuote, MeetupStatus, ReactionKind } from '../api/types'
+import { formatWon } from './settlement'
 import { stickerOf } from './stickers'
 import { formatDate, kstDayKey } from './time'
 
@@ -52,7 +53,22 @@ export function groupMessages(messages: ChatMessage[]): ChatRow[] {
 
 export function noticeText(m: ChatMessage): string {
   if (m.kind === 'PLACE') return `📍 ${m.mine ? '' : `${m.sender.name}님이 `}장소를 확정했어요: ${m.body ?? ''}`
-  return `${m.sender.name}님이 ${m.kind === 'JOIN' ? '들어왔어요' : '나갔어요'}`
+  if (m.kind === 'SETTLE') {
+    const each = Number(m.body)
+    const amount = Number.isFinite(each) && m.body ? ` · 1인 ${formatWon(each)}` : ''
+    return `💸 ${m.mine ? '' : `${m.sender.name}님이 `}정산을 요청했어요${amount}`
+  }
+  // 내가 한 일은 "내가" (톡방 목록 미리보기와 같게)
+  const who = m.mine ? '내가' : `${m.sender.name}님이`
+  if (m.kind === 'HOST') return `👑 ${who} 연 사람이 됐어요`
+  return `${who} ${m.kind === 'JOIN' ? '들어왔어요' : '나갔어요'}`
+}
+
+/** 글을 못 쓰는 톡방의 까닭 (서버 규칙: 취소 · 모이지 못하고 모임 시간이 지남 · 모인 지 7일이 지남) */
+export function readOnlyText(status: MeetupStatus): string {
+  if (status === 'CANCELED') return '취소된 3교시라 읽기만 할 수 있어요'
+  if (status === 'CONFIRMED' || status === 'DONE') return '모인 지 7일이 지난 톡방이라 읽기만 할 수 있어요'
+  return '모이지 못한 3교시라 읽기만 할 수 있어요'
 }
 
 /** 글에서 장소 이름으로 가져오는 길이 (넘으면 문장이라고 본다) */

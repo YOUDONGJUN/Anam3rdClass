@@ -29,6 +29,10 @@ public class MeetupLeave {
     @Column(name = "left_at", nullable = false)
     private Instant leftAt;
 
+    /** 횟수에 세지 않는 나감 (연 사람이 모임 시간을 옮기거나 되살린 3교시에서). 신고·차단할 수 있게 기록은 남긴다 */
+    @Column(nullable = false)
+    private boolean excused;
+
     protected MeetupLeave() {
     }
 
@@ -48,9 +52,14 @@ public class MeetupLeave {
         return leftAt;
     }
 
-    public MeetupLeave(Long memberId, Long meetupId, Instant leftAt) {
+    public MeetupLeave(Long memberId, Long meetupId, Instant leftAt, boolean excused) {
         this.memberId = memberId;
         this.meetupId = meetupId;
         this.leftAt = leftAt;
+        this.excused = excused;
+    }
+
+    public boolean isExcused() {
+        return excused;
     }
 }

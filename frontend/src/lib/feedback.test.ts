@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { feedbackDeadline, percent, ratingShares } from './feedback'
+import type { PersonView } from '../api/types'
+import { asksNoShow, feedbackDeadline, noShowCandidates, percent, ratingShares } from './feedback'
 
 describe('percent', () => {
   it('반올림한 백분율', () => {
@@ -39,5 +40,32 @@ describe('feedbackDeadline', () => {
 
   it('끝났으면 빈 글자', () => {
     expect(feedbackDeadline('2026-03-02T15:00:00Z', now)).toBe('')
+  })
+})
+
+describe('후기의 안 온 원우 고르기', () => {
+  const p = (name: string, extra: Partial<PersonView> = {}): PersonView => ({
+    name,
+    cohortLabel: '61기',
+    departmentLabel: null,
+    school: { id: 1, code: 'KU', name: '고려대학교', shortName: '고려대' },
+    me: false,
+    host: false,
+    owner: false,
+    masked: false,
+    ref: name.length,
+    crowns: [],
+    withdrawn: false,
+    ...extra,
+  })
+
+  it('나 · 탈퇴한 원우 · 번호 없는 사람은 고를 수 없다', () => {
+    const people = [p('나', { me: true }), p('김고대', { host: true }), p('탈퇴', { withdrawn: true }), p('없음', { ref: null }), p('박호랑')]
+    expect(noShowCandidates(people).map((x) => x.name)).toEqual(['김고대', '박호랑'])
+  })
+  it('나 말고 둘 이상과 함께했을 때만 묻는다 (둘이 만났는데 한 명이 안 왔으면 안 모인 것)', () => {
+    expect(asksNoShow([p('나', { me: true }), p('김고대')])).toBe(false)
+    expect(asksNoShow([p('나', { me: true }), p('김고대'), p('박호랑')])).toBe(true)
+    expect(asksNoShow([p('나', { me: true }), p('김고대'), p('탈퇴', { withdrawn: true })])).toBe(false)
   })
 })

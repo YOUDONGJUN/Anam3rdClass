@@ -38,6 +38,15 @@ public final class AdminDtos {
         }
     }
 
+    /**
+     * 원우 활동 (신고를 판단할 근거): 최근 days 일 동안 연 3교시 · 그중 취소 · 남의 3교시 참여 · 내보내짐 ·
+     * 노쇼(후기에서 둘 이상이 "안 왔다"고 고른 3교시) · 한 명이라도 "안 왔다"고 고른 3교시.
+     * 성사 뒤 나간 횟수는 기록을 30일만 두어 leaveDays(30)일 동안 센다 (시간이 바뀌어 나간 것은 빼고)
+     */
+    public record MemberActivityView(int days, long hosted, long canceledHosted, long joined, long kicked,
+            long noShows, long noShowMarked, int leaveDays, long leftAfterReached) {
+    }
+
     /** 교수 임명(MANAGER)·해임(USER). 대학원장은 API 로 정할 수 없다 */
     public record RoleRequest(@NotNull(message = "직책을 골라 주세요") MemberRole role) {
     }

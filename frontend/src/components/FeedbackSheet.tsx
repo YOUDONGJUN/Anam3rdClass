@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { Flag, X } from 'lucide-react'
 import { useMeetup, usePendingFeedback, useSubmitFeedback } from '../api/queries'
-import type { FeedbackInput, FeedbackPending } from '../api/types'
+import type { FeedbackInput, FeedbackPending, FeedbackRating } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
 import { placeLabel } from '../lib/map'
 import { affiliation } from '../lib/person'
 import { formatDayLabel, formatTime, kstParts } from '../lib/time'
+import { asksNoShow } from '../lib/feedback'
+import { NoShowPicker } from './NoShowPicker'
 import { RATING_CHOICES } from './ratingChoices'
 import { ReportDialog, type ReportTargetInfo } from './ReportDialog'
 import { buttonClass, cardClass } from './styles'
@@ -73,7 +75,7 @@ export function FeedbackPromptCard() {
   )
 }
 
-type Step = 'met' | 'rate' | 'sorry'
+type Step = 'met' | 'rate' | 'noshow' | 'sorry'
 
 function FeedbackSheet({ item, onDone }: { item: FeedbackPending; onDone: () => void }) {
   const ref = useRef<HTMLDialogElement>(null)
@@ -82,12 +84,28 @@ function FeedbackSheet({ item, onDone }: { item: FeedbackPending; onDone: () => 
   /** 닫힐 때 띄울 말. null 이면 답하지 않고 닫은 것 */
   const outcome = useRef<string | null>(null)
   const [step, setStep] = useState<Step>('met')
+  /** 고른 만족도 ("안 온 원우"까지 고른 뒤 함께 보낸다) */
+  const [rating, setRating] = useState<FeedbackRating | null>(null)
   const [reporting, setReporting] = useState<ReportTargetInfo | null>(null)
   const submit = useSubmitFeedback()
   const toast = useToast()
   // 아쉬웠어요 다음 단계에서 함께한 사람 목록을 보여준다
   const detail = useMeetup(item.meetupId)
   const others = (detail.data?.participants ?? []).filter((p) => !p.me && p.ref !== null)
+  // 나 말고 둘 이상과 함께했으면 "안 온 원우"도 묻는다 (상세가 아직 안 왔으면 목록이 준 사람으로)
+  const people = detail.data?.participants ?? item.people ?? []
+  const asksAbsent = asksNoShow(people)
+  const steps = asksAbsent ? 3 : 2
+  const stepNo = step === 'met' ? 1 : step === 'rate' ? 2 : steps
+
+  /** 만족도를 고른 뒤 (안 온 원우를 물으면 그다음에) 보낸다 */
+  function rated(value: FeedbackRating, noShowRefs: number[] = []) {
+    send({ met: true, rating: value, ...(noShowRefs.length > 0 ? { noShowRefs } : {}) }, () =>
+      value === 'BAD'
+        ? setStep('sorry')
+        : finish(noShowRefs.length > 0 ? '고마워요. 익명으로 남겼어요' : '고마워요! 다음 3교시 만드는 데 쓸게요'),
+    )
+  }
 
   useEffect(() => {
     const dialog = ref.current
@@ -105,6 +123,10 @@ function FeedbackSheet({ item, onDone }: { item: FeedbackPending; onDone: () => 
     const message = outcome.current
     if (message !== null) {
       if (message) toast.show(message, 'ok')
+    } else if (step === 'noshow' && rating) {
+      // 만족도까지 골랐으면 그것만이라도 남긴다
+      submit.mutate({ id: item.meetupId, input: { met: true, rating } })
+      toast.show('고마워요! 다음 3교시 만드는 데 쓸게요', 'ok')
     } else if (step === 'sorry') {
       toast.show('고마워요. 다음엔 더 좋은 3교시가 되게 할게요', 'ok')
     } else {
@@ -142,7 +164,7 @@ function FeedbackSheet({ item, onDone }: { item: FeedbackPending; onDone: () => 
         <div aria-hidden className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-line-strong sm:hidden" />
         <div className="flex items-center justify-between gap-2">
           <p className="text-[13px] font-extrabold text-accent-ink">
-            {day === '어제' ? '어제' : '지난'} 3교시 후기 · {step === 'met' ? '1/2' : '2/2'}
+            {day === '어제' ? '어제' : '지난'} 3교시 후기 · {stepNo}/{steps}
           </p>
           <button
             type="button"
@@ -216,11 +238,14 @@ function FeedbackSheet({ item, onDone }: { item: FeedbackPending; onDone: () => 
                   key={value}
                   type="button"
                   disabled={submit.isPending}
-                  onClick={() =>
-                    send({ met: true, rating: value }, () =>
-                      value === 'BAD' ? setStep('sorry') : finish('고마워요! 다음 3교시 만드는 데 쓸게요'),
-                    )
-                  }
+                  onClick={() => {
+                    if (asksAbsent) {
+                      setRating(value)
+                      setStep('noshow')
+                    } else {
+                      rated(value)
+                    }
+                  }}
                   className="key key-line flex h-[104px] flex-col items-center justify-center gap-2.5 rounded-2xl border border-line-strong bg-surface text-[15px] font-extrabold text-ink hover:bg-surface-2 disabled:opacity-50"
                 >
                   <Icon className="size-8 text-ink-2" strokeWidth={2} aria-hidden />
@@ -228,6 +253,18 @@ function FeedbackSheet({ item, onDone }: { item: FeedbackPending; onDone: () => 
                 </button>
               ))}
             </div>
+          </div>
+        )}
+
+        {step === 'noshow' && rating && (
+          <div key="noshow" className="toast-in">
+            <h2 id="feedback-title" className="mt-5 text-[22px] leading-snug font-extrabold tracking-[-0.02em]">
+              안 온 원우가 있었나요?
+            </h2>
+            <p className="mt-1.5 text-sm leading-relaxed text-ink-2">
+              익명이에요. 두 명 이상이 고른 원우만 출석에서 빠지고, 본인에게는 알리지 않아요.
+            </p>
+            <NoShowPicker people={people} pending={submit.isPending} onSubmit={(refs) => rated(rating, refs)} />
           </div>
         )}
 

@@ -294,16 +294,31 @@ function DocDialog({ title, onClose, children }: { title: string; onClose: () =>
 }
 
 /** 가입 화면·약관 동의 화면의 체크 */
-export function TermsCheckbox({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
+export function TermsCheckbox({
+  checked,
+  onChange,
+  error = null,
+}: {
+  checked: boolean
+  onChange: (v: boolean) => void
+  /** 가입 버튼을 눌렀는데 동의하지 않았다 (칸 아래 한 줄) */
+  error?: string | null
+}) {
   const [reading, setReading] = useState<'terms' | 'privacy' | null>(null)
   const linkClass = 'font-semibold text-accent-ink underline underline-offset-4'
   return (
     <>
-      <div className="flex items-start gap-3 rounded-xl border border-line-strong px-4 py-3 text-[15px] text-ink has-focus-visible:ring-2 has-focus-visible:ring-accent">
+      <div
+        className={`flex items-start gap-3 rounded-xl border px-4 py-3 text-[15px] text-ink has-focus-visible:ring-2 has-focus-visible:ring-accent ${
+          error ? 'border-danger' : 'border-line-strong'
+        }`}
+      >
         <input
           id="agree-terms"
           type="checkbox"
           aria-label="(필수) 이용약관과 개인정보 처리방침에 동의해요"
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? 'agree-terms-error' : undefined}
           checked={checked}
           onChange={(e) => onChange(e.target.checked)}
           className="mt-0.5 size-5 shrink-0 cursor-pointer accent-[var(--accent)]"
@@ -324,6 +339,11 @@ export function TermsCheckbox({ checked, onChange }: { checked: boolean; onChang
           </label>
         </p>
       </div>
+      {error && (
+        <p id="agree-terms-error" className="-mt-3 text-sm leading-relaxed text-danger-ink">
+          {error}
+        </p>
+      )}
       {reading === 'terms' && (
         <DocDialog title="이용약관" onClose={() => setReading(null)}>
           <TermsBody />

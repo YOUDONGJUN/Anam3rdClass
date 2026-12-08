@@ -16,6 +16,7 @@ import { TermsCheckbox } from './TermsPages'
 import { useNow, useSlowServer } from '../lib/hooks'
 import { PASSWORD_RULE, passwordProblem } from '../lib/password'
 import { withEmailDomain } from '../lib/schools'
+import { signupFieldError, signupFieldSelector, signupMissing, signupMissingText, type SignupField } from '../lib/signup'
 import {
   clearSignupProgress,
   consumeKakaoState,
@@ -617,34 +618,44 @@ function PasswordFields({
   onPassword,
   onConfirm,
   label = '비밀번호',
+  passwordError = null,
+  confirmError = null,
 }: {
   password: string
   confirm: string
   onPassword: (v: string) => void
   onConfirm: (v: string) => void
   label?: string
+  /** 가입 버튼을 눌렀는데 비어 있다 (칸 아래 한 줄) */
+  passwordError?: string | null
+  confirmError?: string | null
 }) {
   return (
     <>
-      <Field label={label} hint={`${PASSWORD_RULE} · 이메일로 로그인할 때 써요`}>
-        {({ id, describedBy }) => (
+      <Field label={label} hint={`${PASSWORD_RULE} · 이메일로 로그인할 때 써요`} error={passwordError}>
+        {({ id, describedBy, invalid }) => (
           <input
             id={id}
+            name="password"
             type="password"
             autoComplete="new-password"
             aria-describedby={describedBy}
+            aria-invalid={invalid || undefined}
             className={inputClass}
             value={password}
             onChange={(e) => onPassword(e.target.value)}
           />
         )}
       </Field>
-      <Field label={`${label} 확인`}>
-        {({ id }) => (
+      <Field label={`${label} 확인`} error={confirmError}>
+        {({ id, describedBy, invalid }) => (
           <input
             id={id}
+            name="password-confirm"
             type="password"
             autoComplete="new-password"
+            aria-describedby={describedBy}
+            aria-invalid={invalid || undefined}
             className={inputClass}
             value={confirm}
             onChange={(e) => onConfirm(e.target.value)}
@@ -816,9 +827,31 @@ function ProfileStep({ progress }: { progress: SignupProgress }) {
   const [error, setError] = useState<string | null>(null)
   const [expired, setExpired] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
+  /** 가입 버튼을 한 번 눌렀다 — 그때부터 빠진 칸 아래에 한 줄씩 (채우면 바로 사라진다) */
+  const [tried, setTried] = useState(false)
+  const missing = signupMissing({
+    name,
+    cohort,
+    departmentId,
+    agree,
+    password: byEmail ? password : null,
+    confirm: byEmail ? confirm : null,
+  })
+  const fieldError = (field: SignupField) => (tried && missing.includes(field) ? signupFieldError(field) : null)
+  /** 버튼 위 요약도 지금 값으로 — 채울수록 줄고, 다 채우면 사라진다 */
+  const missingSummary = tried && missing.length > 0 ? signupMissingText(missing) : null
 
-  async function submit(e: FormEvent) {
+  async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
+    // 빠진 칸이 있으면 무엇이 빠졌는지 알리고 첫 칸으로 데려간다
+    if (missing.length > 0) {
+      setTried(true)
+      setError(null)
+      const field = e.currentTarget.querySelector<HTMLElement>(signupFieldSelector(missing[0]))
+      field?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      field?.focus({ preventScroll: true })
+      return
+    }
     if (byEmail) {
       const problem = passwordProblem(password, confirm)
       if (problem) return setError(problem)
@@ -889,11 +922,17 @@ function ProfileStep({ progress }: { progress: SignupProgress }) {
             <p className="text-sm leading-relaxed text-ink-3">Apple 계정 이름으로 가입해요 · 성사된 3교시 참여자에게만 보여요</p>
           </div>
         ) : (
-          <Field label="이름" hint="실명으로 (한글·영문 2~20자) · 성사된 3교시 참여자에게만 보여요">
-            {({ id, describedBy }) => (
+          <Field
+            label="이름"
+            hint="실명으로 (한글·영문 2~20자) · 성사된 3교시 참여자에게만 보여요"
+            error={fieldError('name')}
+          >
+            {({ id, describedBy, invalid }) => (
               <input
                 id={id}
+                name="name"
                 aria-describedby={describedBy}
+                aria-invalid={invalid || undefined}
                 className={inputClass}
                 autoComplete="name"
                 maxLength={20}
@@ -909,9 +948,18 @@ function ProfileStep({ progress }: { progress: SignupProgress }) {
           departmentId={departmentId}
           onCohortChange={setCohort}
           onDepartmentChange={setDepartmentId}
+          cohortError={fieldError('cohort')}
+          departmentError={fieldError('department')}
         />
         {byEmail && (
-          <PasswordFields password={password} confirm={confirm} onPassword={setPassword} onConfirm={setConfirm} />
+          <PasswordFields
+            password={password}
+            confirm={confirm}
+            onPassword={setPassword}
+            onConfirm={setConfirm}
+            passwordError={fieldError('password')}
+            confirmError={fieldError('password-confirm')}
+          />
         )}
         <p className="rounded-xl bg-exit/25 px-4 py-3 text-sm leading-relaxed text-ink">
           <b>이름은 가입 후 직접 못 바꿔요.</b>
@@ -919,14 +967,10 @@ function ProfileStep({ progress }: { progress: SignupProgress }) {
           기수·학과는 가입한 오늘 안에 내 정보에서 고칠 수 있어요. 그 뒤로 학과는 30일에 한 번 바꾸고, 기수는
           교수·대학원장에게 요청해요.
         </p>
-        <TermsCheckbox checked={agree} onChange={setAgree} />
-        <FormError message={error} />
-        <Button
-          type="submit"
-          size="lg"
-          loading={pending}
-          disabled={!name.trim() || !cohort || !departmentId || !agree || (byEmail && (!password || !confirm))}
-        >
+        <TermsCheckbox checked={agree} onChange={setAgree} error={fieldError('agree')} />
+        <FormError message={missingSummary ?? error} />
+        {/* 막아 두지 않는다 — 누르면 빠진 칸을 알려 준다 */}
+        <Button type="submit" size="lg" loading={pending}>
           가입하고 시작하기
         </Button>
       </form>

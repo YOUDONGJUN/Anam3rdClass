@@ -1,10 +1,10 @@
 import { useEffect } from 'react'
 import { NavLink, Outlet, useLocation, Link } from 'react-router'
-import { Bell, CircleUser, Images, LoaderCircle, LogOut, Megaphone, Plus, ShieldCheck, Ticket, TrainFront, Trophy, type LucideIcon } from 'lucide-react'
+import { Bell, CircleUser, Images, LoaderCircle, LogOut, WifiOff, Megaphone, Plus, ShieldCheck, Ticket, TrainFront, Trophy, type LucideIcon } from 'lucide-react'
 import { useAdminStats, useChatRooms, useMySettlements, useSanctionNotice, useUnreadNotifications } from '../api/queries'
 import { useAuth } from '../auth/AuthContext'
 import { useToast } from './toastContext'
-import { useSlowServer } from '../lib/hooks'
+import { useOffline, useSlowServer } from '../lib/hooks'
 import { SERVICE } from '../lib/credit'
 import { useServiceName } from '../lib/useServiceName'
 import { affiliation, isStaff } from '../lib/person'
@@ -39,6 +39,16 @@ function NavBadge({ count, label = '처리할 신고', className = '' }: { count
   )
 }
 
+/** 인터넷이 끊겼다: 버튼을 눌러도 보내지지 않는다는 것을 미리 알린다 (연결되면 저절로 사라지고 화면을 새로 불러온다) */
+function OfflineBanner() {
+  return (
+    <div role="status" className="flex items-center justify-center gap-2 bg-danger px-4 py-2 text-sm font-semibold text-white">
+      <WifiOff className="size-4 shrink-0" aria-hidden />
+      인터넷 연결이 끊겼어요. 연결되면 새로 불러올게요
+    </div>
+  )
+}
+
 function SlowServerBanner() {
   return (
     <div role="status" className="flex items-center justify-center gap-2 bg-exit px-4 py-2 text-sm font-semibold text-on-exit">
@@ -70,6 +80,7 @@ export function AppShell() {
     toast.show('로그아웃했어요')
   }
   const slow = useSlowServer()
+  const offline = useOffline()
   const { pathname, search } = useLocation()
   // 연합 게시판을 보고 있으면 "3교시 열기"도 연합으로
   const newMeetupPath = pathname === '/' && new URLSearchParams(search).get('board') === 'all' ? '/meetups/new?audience=ALL' : '/meetups/new'
@@ -188,7 +199,7 @@ export function AppShell() {
           </div>
           {!continuesBoard && <div className="h-1 bg-accent" aria-hidden />}
         </header>
-        {slow && <SlowServerBanner />}
+        {offline ? <OfflineBanner /> : slow && <SlowServerBanner />}
         {/* 모바일 아래 여백: 하단 메뉴(64px) + 가운데 열기 버튼이 위로 솟은 만큼 마지막 줄이 가리지 않게. 상세는 자기 행동 바만큼 따로 둔다 */}
         <main
           className={

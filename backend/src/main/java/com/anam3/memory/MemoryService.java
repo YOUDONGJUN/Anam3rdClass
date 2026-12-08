@@ -47,6 +47,7 @@ import com.anam3.storage.PhotoUploads;
  * 기본은 함께한 원우만 보고, 올린 사람이 고르면 그 3교시를 볼 수 있는 원우 모두가 본다.
  * 이름은 3교시 공개 규칙을 따른다 (함께한 원우끼리는 실명, 나머지에게는 가려진 이름).
  * 지우기: 올린 사람, 그 학교 교수, 대학원장. 신고는 3교시 신고로 받는다.
+ * "모두 공개"를 "함께한 원우만"으로 좁히기는 함께한 원우 누구나 한다 (사진에 나온 원우가 공개를 원하지 않을 수 있다).
  */
 @Service
 @Transactional
@@ -144,7 +145,8 @@ public class MemoryService {
             return new MemoryView(m.getId(), meetup.getId(), meetup.getTitle(), meetup.getMeetAt(),
                     mapper.personView(author, viewer, revealed, meetup.isHostedBy(author.getId()), null),
                     m.isBy(viewer.id()), m.getCaption(), m.getVisibility(), pics, m.getCreatedAt(),
-                    canDelete(m, viewer));
+                    canDelete(m, viewer), m.getVisibility() == Memory.Visibility.PUBLIC
+                            && (joined.contains(meetup.getId()) || canDelete(m, viewer)));
         }).toList();
     }
 
@@ -248,6 +250,19 @@ public class MemoryService {
             throw ApiException.forbidden("올린 원우만 지울 수 있어요");
         }
         remove(List.of(memory));
+    }
+
+    /** "함께한 원우만"으로 좁히기: 함께한 원우 · 올린 원우 · 그 학교 교수 · 대학원장. 이미 좁혔으면 그대로 */
+    public MemoryView narrow(LoginMember viewer, Long memoryId) {
+        Memory memory = memories.findById(memoryId)
+                .orElseThrow(() -> ApiException.notFound("추억을 찾을 수 없어요"));
+        Long meetupId = memory.getMeetup().getId();
+        boolean joined = participations.existsByMeetupIdAndMemberId(meetupId, viewer.id());
+        if (!joined && !canDelete(memory, viewer)) {
+            throw ApiException.forbidden("함께한 원우만 바꿀 수 있어요");
+        }
+        memory.narrow();
+        return views(List.of(memory), viewer, joined ? Set.of(meetupId) : Set.of()).getFirst();
     }
 
     /** 탈퇴: 내가 올린 추억과 사진을 모두 지운다 */

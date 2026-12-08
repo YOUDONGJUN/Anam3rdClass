@@ -9,6 +9,7 @@ import { MAP_PROVIDERS } from '../../lib/map'
 import type { PlaceValue } from '../../lib/places'
 import { cardClass, inputClass } from '../../components/styles'
 import { useToast } from '../../components/toastContext'
+import { useConfirm } from '../../components/confirmContext'
 import { serviceName } from '../../lib/credit'
 import { useIsOwner, PLACEHOLDER_COHORT } from './common'
 
@@ -147,6 +148,7 @@ function SchoolInfoForm({ school }: { school: School }) {
 function DomainList({ school, editable }: { school: School; editable: boolean }) {
   const { addDomain, removeDomain } = useSchoolAdmin()
   const toast = useToast()
+  const confirm = useConfirm()
   const [domain, setDomain] = useState('')
   return (
     <div className="flex flex-col gap-2">
@@ -159,8 +161,8 @@ function DomainList({ school, editable }: { school: School; editable: boolean })
               <button
                 type="button"
                 aria-label={`@${d.domain} 빼기`}
-                onClick={() => {
-                  if (!window.confirm(`@${d.domain} 을 뺄까요?\n이 도메인으로는 새로 인증할 수 없어요.`)) return
+                onClick={async () => {
+                  if (!(await confirm(`@${d.domain} 을 뺄까요?\n\n• 이 도메인으로는 새로 인증할 수 없어요`))) return
                   removeDomain.mutate(
                     { schoolId: school.id, domainId: d.id },
                     { onSuccess: () => toast.show('도메인을 뺐어요', 'ok'), onError: (e) => toast.show(e.message, 'error') },

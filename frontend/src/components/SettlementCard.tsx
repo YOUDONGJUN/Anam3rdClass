@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { ArrowUpRight, Bell, Check, PartyPopper, Pencil, ReceiptText, Undo2, X } from 'lucide-react'
 import { usePayLinks, useSettlementAction, type SettlementAction } from '../api/queries'
 import type { MeetupDetail, SettlementView } from '../api/types'
@@ -20,6 +20,7 @@ import { PersonName } from './PersonName'
 import { Button, FormError } from './ui'
 import { buttonClass, cardClass, inputClass } from './styles'
 import { useToast } from './toastContext'
+import { useConfirm } from './confirmContext'
 
 /**
  * 3교시 상세의 정산 칸 (함께한 원우에게만). 돈은 서비스가 받지 않는다 —
@@ -27,13 +28,23 @@ import { useToast } from './toastContext'
  */
 export function SettlementCard({ m }: { m: MeetupDetail }) {
   const [sheet, setSheet] = useState<'create' | 'edit' | null>(null)
-  if (!m.settlement && !m.canSettle) return null
+  const { hash } = useLocation()
+  const shown = Boolean(m.settlement || m.canSettle)
+  // 톡방의 "정산을 요청했어요" 줄 · 정산 알림을 누르면 (#settlement) 여기로 내려온다
+  useEffect(() => {
+    if (hash === '#settlement' && shown) document.getElementById('settlement')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }, [hash, shown])
+  if (!shown) return null
   return (
     <>
       {m.settlement ? (
         <SettlementBody m={m} s={m.settlement} onEdit={() => setSheet('edit')} />
       ) : (
-        <section className={`${cardClass} flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-4`} aria-labelledby="settle-title">
+        <section
+          id="settlement"
+          className={`${cardClass} flex scroll-mt-20 flex-wrap items-center gap-x-4 gap-y-3 px-5 py-4`}
+          aria-labelledby="settle-title"
+        >
           <span className="flex min-w-[13rem] flex-1 items-center gap-3">
             <SettleIcon />
             <span className="min-w-0">
@@ -68,8 +79,11 @@ function SettleIcon({ done = false }: { done?: boolean }) {
 function SettlementBody({ m, s, onEdit }: { m: MeetupDetail; s: SettlementView; onEdit: () => void }) {
   const action = useSettlementAction()
   const toast = useToast()
+  const confirm = useConfirm()
   const { member } = useAuth()
   const mineShare = s.shares.find((sh) => sh.person.me)
+  /** 탈퇴로 닫힌 정산: 기록으로만 남는다 (보냄 표시도 못 바꾼다) */
+  const closed = s.closed === true
   const total = s.shares.length
   const progress = total === 0 ? 0 : Math.round((s.sentCount / total) * 100)
 
@@ -83,19 +97,24 @@ function SettlementBody({ m, s, onEdit }: { m: MeetupDetail; s: SettlementView; 
     )
   }
 
-  function cancel() {
-    const warn = s.sentCount > 0 ? '\n이미 보낸 원우가 있어요. 다시 만들면 보냄 표시도 처음부터예요.' : ''
-    if (!window.confirm(`정산을 취소할까요?${warn}`)) return
-    run({ kind: 'cancel' }, '정산을 취소했어요')
+  async function cancel() {
+    const ok = await confirm({
+      title: '정산을 취소할까요?',
+      body: s.sentCount > 0 ? ['이미 보낸 원우가 있어요', '다시 만들면 보냄 표시도 처음부터예요'] : [],
+      confirmLabel: '정산 취소',
+      cancelLabel: '그대로 두기',
+      danger: true,
+    })
+    if (ok) run({ kind: 'cancel' }, '정산을 취소했어요')
   }
 
   return (
-    <section className={`${cardClass} overflow-hidden`} aria-labelledby="settle-title">
+    <section id="settlement" className={`${cardClass} scroll-mt-20 overflow-hidden`} aria-labelledby="settle-title">
       <header className="flex items-start gap-3 px-5 pt-4 pb-3">
         <SettleIcon done={s.done} />
         <div className="min-w-0 flex-1">
           <h2 id="settle-title" className="text-[15px] font-bold text-ink">
-            {s.done ? '정산 끝 · 모두 보냈어요' : '정산'}
+            {s.done ? '정산 끝 · 모두 보냈어요' : closed ? '닫힌 정산' : '정산'}
           </h2>
           <p className="tabular mt-0.5 text-[22px] leading-tight font-extrabold tracking-[-0.02em] text-ink">
             1인 {formatWon(s.perPerson)}
@@ -115,8 +134,16 @@ function SettlementBody({ m, s, onEdit }: { m: MeetupDetail; s: SettlementView; 
         </div>
       </header>
 
+      {closed && (
+        <p className="border-t border-line px-5 py-3.5 text-sm leading-relaxed text-ink-2">
+          {s.mine
+            ? '함께 나눌 원우가 모두 탈퇴해서 정산을 닫았어요. 기록으로만 남아요.'
+            : '계산한 원우가 탈퇴해서 정산을 닫았어요. 아직 안 보냈다면 톡방에서 이야기해 주세요.'}
+        </p>
+      )}
+
       {/* 보낼 원우: 송금 버튼과 보냈어요 */}
-      {!s.mine && (
+      {!s.mine && !closed && (
         <div className="border-t border-line px-5 py-4">
           {!mineShare ? (
             <p className="text-sm text-ink-3">이번 정산에서는 빠졌어요</p>
@@ -158,7 +185,7 @@ function SettlementBody({ m, s, onEdit }: { m: MeetupDetail; s: SettlementView; 
                 </div>
               ) : (
                 <p className="rounded-xl bg-surface-2 px-3.5 py-3 text-sm leading-relaxed text-ink-2">
-                  계산한 원우가 송금 링크를 넣지 않았어요. 계좌는 단톡방에서 확인해 주세요.
+                  계산한 원우가 송금 링크를 넣지 않았어요. 계좌는 톡방에서 물어봐 주세요.
                 </p>
               )}
               {s.kakaoPayUrl && (
@@ -205,7 +232,7 @@ function SettlementBody({ m, s, onEdit }: { m: MeetupDetail; s: SettlementView; 
               <span className="min-w-0 text-[15px] font-semibold text-ink">
                 <PersonName person={sh.person} />
               </span>
-              {s.mine && sh.person.ref !== null ? (
+              {s.mine && !closed && sh.person.ref !== null ? (
                 <button
                   type="button"
                   aria-pressed={sh.sent}
@@ -231,11 +258,11 @@ function SettlementBody({ m, s, onEdit }: { m: MeetupDetail; s: SettlementView; 
             </li>
           ))}
         </ul>
-        {s.mine && <p className="mt-2 text-[13px] text-ink-3">현금으로 받았으면 [받았어요]를 눌러 표시해요</p>}
+        {s.mine && !closed && <p className="mt-2 text-[13px] text-ink-3">현금으로 받았으면 [받았어요]를 눌러 표시해요</p>}
       </div>
 
       {/* 계산한 원우: 다시 알리기 · 고치기 · 취소 (끝난 정산은 기록으로만 남긴다) */}
-      {s.mine && !s.done && (
+      {s.mine && !s.done && !closed && (
         <div className="flex flex-col gap-3 border-t border-line bg-surface-2/50 px-5 py-4">
           {!member?.tossId && !member?.kakaoPayUrl && (
             <p className="text-sm leading-relaxed text-ink-2">
@@ -262,6 +289,32 @@ function SettlementBody({ m, s, onEdit }: { m: MeetupDetail; s: SettlementView; 
               </p>
             )}
           </div>
+          {/* 3일이 지나도 안 보낸 원우에게 한 번 저절로 (계산한 원우가 직접 재촉하기 껄끄럽지 않게) */}
+          <label className="flex min-h-12 cursor-pointer items-center justify-between gap-4">
+            <span className="min-w-0">
+              <span className="block text-[15px] font-semibold text-ink">저절로 한 번 다시 알리기</span>
+              <span className="block text-[13px] leading-snug text-ink-3">
+                {s.autoRemind && s.autoRemindAt
+                  ? `${formatDateTime(s.autoRemindAt)}에 아직 안 보낸 원우에게 알려요`
+                  : s.autoRemind
+                    ? '저절로 한 번 알렸어요'
+                    : '정산을 만든 지 3일이 지나도 안 보낸 원우에게 한 번 알려요'}
+              </span>
+            </span>
+            <input
+              type="checkbox"
+              role="switch"
+              checked={s.autoRemind ?? false}
+              disabled={action.isPending}
+              onChange={(e) =>
+                run(
+                  { kind: 'autoRemind', on: e.target.checked },
+                  e.target.checked ? '3일이 지나면 저절로 한 번 알려요' : '저절로 알리기를 껐어요',
+                )
+              }
+              className="size-6 shrink-0 accent-[var(--accent)]"
+            />
+          </label>
           <div className="flex flex-wrap justify-end gap-1">
             {s.editable && (
               <Button variant="ghost" size="sm" onClick={onEdit}>
@@ -271,7 +324,7 @@ function SettlementBody({ m, s, onEdit }: { m: MeetupDetail; s: SettlementView; 
             )}
             <button
               type="button"
-              onClick={cancel}
+              onClick={() => void cancel()}
               disabled={action.isPending}
               className="hit inline-flex h-9 items-center rounded-xl px-3 text-sm font-semibold text-danger-ink transition-colors hover:bg-danger-soft disabled:opacity-50"
             >

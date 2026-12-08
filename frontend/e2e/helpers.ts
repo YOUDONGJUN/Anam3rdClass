@@ -1,4 +1,4 @@
-import { expect, type Browser, type Page } from '@playwright/test'
+import { expect, type APIRequestContext, type Browser, type Page } from '@playwright/test'
 
 interface DevMember {
   id: number
@@ -22,6 +22,17 @@ export async function loginAs(page: Page, who: { name?: string; role?: DevMember
     }
   }, token)
   return { token, member: m }
+}
+
+/**
+ * 확인 창이 뜨면 언제든 '네' 쪽을 누른다: 앱 안 확인 창(ConfirmProvider)과, 나가기 확인 같은 브라우저 기본 창.
+ * 예전에 page.on('dialog', accept) 로 모두 받아들이던 것과 같다
+ */
+export async function acceptConfirms(page: Page) {
+  page.on('dialog', (d) => void d.accept())
+  await page.addLocatorHandler(page.locator('dialog[open][data-confirm]'), async (dialog) => {
+    await dialog.locator('[data-confirm-ok]').click()
+  })
 }
 
 /** 새 브라우저 창(다른 사람)으로 로그인 */
@@ -83,4 +94,32 @@ export function kstInput(days: number, hh: number, mm: number) {
   const mo = String(kst.getUTCMonth() + 1).padStart(2, '0')
   const d = String(kst.getUTCDate()).padStart(2, '0')
   return `${y}-${mo}-${d}T${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`
+}
+
+/** 두 사람 모두 3교시가 없는 날 (같은 서버에서 다시 돌려도 시간이 겹치지 않게) */
+export async function freeDay(request: APIRequestContext, tokens: string[]) {
+  const busy = new Set<string>()
+  for (const token of tokens) {
+    const mine = (await (
+      await request.get('/api/me/meetups?limit=500', { headers: { Authorization: `Bearer ${token}` } })
+    ).json()) as Array<{ meetAt: string }>
+    mine.forEach((m) => busy.add(new Date(new Date(m.meetAt).getTime() + 9 * 3600_000).toISOString().slice(0, 10)))
+  }
+  for (let day = 2; day < 30; day++) {
+    // 한국 시간 그날 21:30
+    const kst = new Date(Date.now() + 9 * 3600_000 + day * 86_400_000)
+    const key = kst.toISOString().slice(0, 10)
+    if (!busy.has(key)) return new Date(`${key}T21:30:00+09:00`)
+  }
+  throw new Error('비어 있는 날이 없어요')
+}
+
+/** "어제 3교시 후기" 창은 늦게 뜰 수 있다 · 성사되면 이름 공개 창이 뜬다 — 뜨면 언제든 닫는다 */
+export async function closeFeedbackWhenShown(page: Page) {
+  await page.addLocatorHandler(page.locator('dialog[open][aria-labelledby="feedback-title"]'), async (sheet) => {
+    await sheet.getByRole('button', { name: '닫기' }).first().click()
+  })
+  await page.addLocatorHandler(page.locator('dialog[open][aria-labelledby="reveal-title"]'), async (reveal) => {
+    await reveal.getByRole('button', { name: '닫기' }).click()
+  })
 }

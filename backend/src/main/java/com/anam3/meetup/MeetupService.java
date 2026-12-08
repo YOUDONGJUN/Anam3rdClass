@@ -210,11 +210,12 @@ public class MeetupService {
         return found.stream().map(m -> mapper.toSummary(m, viewer, true, now)).toList();
     }
 
-    /** 빈자리를 기다리는 3교시 (아직 모이기 전인 것, 가까운 것부터) */
+    /** 빈자리를 기다리는 3교시 (아직 참여를 받는 것만, 가까운 것부터 — 마감이 지나 탈 수 없는 대기는 빼고) */
     @Transactional(readOnly = true)
     public List<MeetupSummary> myWaits(LoginMember viewer) {
         Instant now = clock.instant();
         return waits.findOpenMeetupsOfMember(viewer.id(), now).stream()
+                .filter(m -> m.isTakingJoinsAt(now))
                 .map(m -> mapper.toSummary(m, viewer, false, now))
                 .toList();
     }
@@ -251,19 +252,28 @@ public class MeetupService {
             kicks.save(new MeetupKick(id, memberId, now));
         }
         waits.deleteOne(id, memberId);
-        notifier.kicked(meetup, memberId);
+        boolean byStaff = !meetup.isHostedBy(viewer.id());
+        if (byStaff) { // 교수·대학원장이 남의 3교시에서 내보냄
+            actionLog.record(viewer, AdminAction.Type.KICK, participation.getMember(), id, meetup.getTitle());
+        }
+        notifier.kicked(meetup, memberId, byStaff);
         notifyIfSpotOpened(meetup, fullBefore, now);
         return detail(viewer, id);
     }
 
     /**
-     * 연 사람 넘기기: 연 사람(·대학원장)이 참여자 중 한 명에게. 모이기 전에.
-     * 못 가게 된 연 사람이 3교시를 통째로 취소하지 않아도 되게. 원래 연 사람은 참여자로 남는다 (나가려면 마감 전에 나간다)
+     * 연 사람 넘기기: 연 사람 · 그 학교 교수 · 대학원장이 참여자 중 한 명에게. 모이기 전에.
+     * 못 가게 된 연 사람이 3교시를 통째로 취소하지 않아도 되게, 연 사람이 연락이 안 되면 교수가 대신 넘긴다.
+     * 원래 연 사람은 참여자로 남는다. leave(연 사람만): 못 가게 된 연 사람이 넘기면서 빠진다 —
+     * 마감 뒤에도 되고, 3교시를 살린 것이라 나간 횟수에 세지 않는다 (성사 뒤면 함께 있던 원우가 신고할 수 있게 기록은 남긴다)
      */
-    public MeetupDetail transferHost(LoginMember viewer, Long id, Long ref) {
+    public MeetupDetail transferHost(LoginMember viewer, Long id, Long ref, boolean leave) {
         Meetup meetup = meetups.findByIdForUpdate(id).orElseThrow(MeetupService::notFound);
-        if (!viewer.isOwner() && !meetup.isHostedBy(viewer.id())) {
+        if (!canModerate(meetup, viewer)) {
             throw ApiException.forbidden("3교시를 연 사람만 넘길 수 있어요");
+        }
+        if (leave && !meetup.isHostedBy(viewer.id())) {
+            throw ApiException.forbidden("넘기고 빠지기는 연 사람만 할 수 있어요");
         }
         checkOpen(meetup);
         Participation participation = participations.findById(ref)
@@ -276,19 +286,61 @@ public class MeetupService {
         if (!next.isActive()) {
             throw ApiException.badRequest("NOT_ACTIVE", "지금은 이 원우에게 넘길 수 없어요");
         }
-        Long before = meetup.getHost().getId();
-        meetup.changeHost(next, clock.instant());
-        notifier.hostChanged(meetup, before);
+        Member previous = meetup.getHost();
+        Instant now = clock.instant();
+        meetup.changeHost(next, now);
+        chat.hostChanged(meetup, next.getId());
+        if (leave) {
+            leaveAfterHandOver(meetup, previous.getId(), now);
+            notifier.hostChanged(meetup, previous.getId(), viewer.id(), PushNotifier.HostChange.HOST_GONE);
+            return detail(viewer, id, false);
+        }
+        boolean byStaff = !previous.getId().equals(viewer.id());
+        if (byStaff) { // 교수·대학원장이 남의 3교시를 넘김
+            actionLog.record(viewer, AdminAction.Type.TRANSFER_HOST, previous, id, meetup.getTitle());
+        }
+        notifier.hostChanged(meetup, previous.getId(), viewer.id(),
+                byStaff ? PushNotifier.HostChange.BY_STAFF : PushNotifier.HostChange.BY_HOST);
         return detail(viewer, id);
     }
 
-    /** 관리 화면: 대학원장은 모든 학교, 교수는 자기 학교 3교시 */
+    /** 넘기고 빠진 원래 연 사람을 참여자에서 뺀다 (나간 횟수에는 세지 않는다). 새 연 사람에게는 넘겨받았다는 알림이 간다 */
+    private void leaveAfterHandOver(Meetup meetup, Long memberId, Instant now) {
+        Participation mine = participations.findByMeetupIdAndMemberId(meetup.getId(), memberId).orElse(null);
+        if (mine == null) {
+            return;
+        }
+        boolean fullBefore = meetup.isFull();
+        boolean reached = meetup.isReached();
+        participations.delete(mine);
+        meetup.removeParticipant();
+        chat.left(meetup, memberId);
+        if (reached) {
+            leaves.save(new MeetupLeave(memberId, meetup.getId(), now, true));
+        }
+        notifyIfSpotOpened(meetup, fullBefore, now);
+    }
+
+    /** 관리 화면 3교시 목록 기본 개수 · 최대 개수 */
+    static final int ADMIN_LIMIT = 200;
+    static final int MAX_ADMIN_LIMIT = 2000;
+
+    /**
+     * 관리 화면: 대학원장은 모든 학교, 교수는 자기 학교 3교시 (최근 것부터 limit 개).
+     * q 가 있으면 제목·장소에 그 글자가 든 것만 (대소문자 구분 없이)
+     */
     @Transactional(readOnly = true)
-    public List<MeetupSummary> all(LoginMember viewer) {
+    public List<MeetupSummary> all(LoginMember viewer, int limit, String q) {
         Instant now = clock.instant();
-        List<Meetup> found = viewer.isOwner()
-                ? meetups.findAllWithHost(PageRequest.of(0, 200))
-                : meetups.findAllWithHost(viewer.schoolId(), PageRequest.of(0, 200));
+        PageRequest page = PageRequest.of(0, Math.max(1, Math.min(limit, MAX_ADMIN_LIMIT)));
+        String query = q == null || q.isBlank() ? null : "%" + q.strip().toLowerCase(Locale.ROOT) + "%";
+        List<Meetup> found;
+        if (query == null) {
+            found = viewer.isOwner() ? meetups.findAllWithHost(page) : meetups.findAllWithHost(viewer.schoolId(), page);
+        } else {
+            found = viewer.isOwner() ? meetups.searchWithHost(query, page)
+                    : meetups.searchWithHost(viewer.schoolId(), query, page);
+        }
         return toSummaries(viewer, found, now);
     }
 
@@ -313,15 +365,21 @@ public class MeetupService {
         boolean manages = meetup.isHostedBy(viewer.id()) || viewer.isOwner();
         WaitInfo wait = new WaitInfo(!joined && waits.existsByMeetupIdAndMemberId(id, viewer.id()),
                 manages ? waits.countByMeetupId(id) : 0);
-        return mapper.toDetail(meetup, people, viewer, blocked, feedback.prompt(meetup, viewer, joined, now), wait,
-                settlements.info(meetup, people, viewer, joined, now), leftPeople(meetup, people, viewer), now);
+        // 마감 뒤라도 같은 3교시 원우를 차단·신고했으면 모임 전까지 나갈 수 있다 (나갈 수 없을 때만 따져 본다)
+        boolean avoiding = joined && !meetup.isHostedBy(viewer.id()) && !meetup.isLeavableAt(now, false)
+                && avoids(viewer.id(), people.stream().map(p -> p.getMember().getId()).toList());
+        return mapper.toDetail(meetup, people, viewer, blocked, avoiding, feedback.prompt(meetup, viewer, joined, now),
+                wait, settlements.info(meetup, people, viewer, joined, now), leftPeople(meetup, people, viewer), now);
     }
 
-    /** 수정은 개설자와 대학원장만 */
+    /**
+     * 고치기: 연 사람 · 그 학교 교수 · 대학원장. 교수·대학원장이 남의 3교시를 고치면 기록에 남기고 연 사람에게 알린다.
+     * 단톡방 링크를 볼 수 없는 교수가 고치면 링크는 그대로 둔다 (화면에 빈칸으로 보여서 지워지지 않게)
+     */
     public MeetupDetail update(LoginMember viewer, Long id, MeetupUpdateRequest req) {
         // 인원을 바꿀 수 있으니 참여·나가기와 겹치지 않게 잠그고 읽는다
         Meetup meetup = meetups.findByIdForUpdate(id).orElseThrow(MeetupService::notFound);
-        if (!viewer.isOwner() && !meetup.isHostedBy(viewer.id())) {
+        if (!canModerate(meetup, viewer)) {
             throw ApiException.forbidden("3교시를 연 사람만 고칠 수 있어요");
         }
         checkOpen(meetup);
@@ -329,17 +387,27 @@ public class MeetupService {
         ContentFilter.check(req.title(), req.description(), req.place(), String.join(" ", purposes), req.region());
         Instant now = clock.instant();
         Instant meetAtBefore = meetup.getMeetAt();
+        Instant deadlineBefore = meetup.getDeadlineAt();
         String placeBefore = meetup.getPlace();
         Integer feeBefore = meetup.getFee();
         boolean prepaidBefore = meetup.isFeePrepaid();
         String chatBefore = meetup.getOpenChatUrl();
         boolean reachedBefore = meetup.isReached();
         boolean fullBefore = meetup.isFull();
+        boolean byStaff = !meetup.isHostedBy(viewer.id());
+        boolean seesChat = !byStaff || viewer.isOwner()
+                || (meetup.isReached() && participations.existsByMeetupIdAndMemberId(id, viewer.id()));
         if (req.schedule() != null) {
             if (!req.schedule().meetAt().equals(meetAtBefore)) {
                 checkOverlap(meetup.getHost().getId(), req.schedule().meetAt(), id, now); // 연 사람의 다른 3교시와
+                // 참여자의 다른 3교시와도 (옮긴 시간에 두 곳에 참여한 사람이 생기지 않게)
+                checkParticipantsOverlap(meetup, req.schedule().meetAt(), now,
+                        "참여자 중 그 시간대에 다른 3교시가 있는 원우가 있어 옮길 수 없어요");
             }
             changeSchedule(meetup, req.schedule(), now);
+            if (!meetAtBefore.equals(meetup.getMeetAt()) && meetup.getParticipantCount() >= 2) {
+                meetup.reopenLeave(); // 약속이 바뀌었으니 못 가게 된 참여자는 모임 전까지 나갈 수 있다
+            }
         }
         boolean widened = false;
         if (req.audience() != null && req.audience() != meetup.audience()) {
@@ -355,7 +423,7 @@ public class MeetupService {
             changePeople(meetup, req.people(), now);
         }
         meetup.update(req.title().strip(), clean(req.description()), req.place().strip(), req.categories(),
-                purposes, blankToNull(req.openChatUrl()), now);
+                purposes, seesChat ? blankToNull(req.openChatUrl()) : chatBefore, now);
         // 장소 위치: 새로 골랐으면 그것, 안 보냈으면 장소 이름이 그대로일 때만 예전 위치를 둔다
         if (req.location() != null) {
             meetup.changeLocation(req.location(), blankToNull(req.region()));
@@ -373,10 +441,14 @@ public class MeetupService {
             meetup.markPlaceConfirmed(now);
             chat.placeChanged(meetup, viewer.id());
         }
-        notifier.changed(meetup, viewer.id(), !meetAtBefore.equals(meetup.getMeetAt()),
+        if (byStaff) { // 교수·대학원장이 남의 3교시를 고침
+            actionLog.record(viewer, AdminAction.Type.EDIT_MEETUP, meetup.getHost(), id, meetup.getTitle());
+        }
+        notifier.changed(meetup, viewer.id(), new PushNotifier.Changes(!meetAtBefore.equals(meetup.getMeetAt()),
                 !placeBefore.equals(meetup.getPlace()),
                 !Objects.equals(feeBefore, meetup.getFee()) || prepaidBefore != meetup.isFeePrepaid(),
-                meetup.getOpenChatUrl() != null && !meetup.getOpenChatUrl().equals(chatBefore));
+                meetup.getOpenChatUrl() != null && !meetup.getOpenChatUrl().equals(chatBefore),
+                !deadlineBefore.equals(meetup.getDeadlineAt()), byStaff));
         if (!reachedBefore && meetup.isReached()) {
             notifier.reached(meetup, viewer.id()); // 최소 인원을 낮춰서 바로 성사
         }
@@ -411,7 +483,7 @@ public class MeetupService {
         Instant now = clock.instant();
         meetup.confirmPlace(place, req.location(), blankToNull(req.region()), placeUrl, now);
         chat.placeChanged(meetup, viewer.id());
-        notifier.changed(meetup, viewer.id(), false, true, false, false);
+        notifier.changed(meetup, viewer.id(), PushNotifier.Changes.PLACE);
         return detail(viewer, id);
     }
 
@@ -538,6 +610,28 @@ public class MeetupService {
         }
     }
 
+    /** 참여자(연 사람 빼고) 중 meetAt 앞뒤로 다른 3교시가 있는 원우가 있으면 막는다 (누구인지는 밝히지 않는다) */
+    private void checkParticipantsOverlap(Meetup meetup, Instant meetAt, Instant now, String message) {
+        for (Long memberId : participations.findMemberIds(meetup.getId())) {
+            if (!meetup.isHostedBy(memberId) && findOverlap(memberId, meetAt, meetup.getId(), now) != null) {
+                throw ApiException.conflict("TIME_OVERLAP", message);
+            }
+        }
+    }
+
+    /**
+     * 이 원우가 같은 3교시의 다른 원우(연 사람 포함)를 차단했거나 신고했는지 — 마감 뒤라도 모임 전까지 나갈 수 있다.
+     * 내가 한 차단·신고만 본다 (나를 차단한 사람이 있다는 것은 드러나지 않게)
+     */
+    private boolean avoids(Long memberId, List<Long> people) {
+        List<Long> others = people.stream().filter(p -> !p.equals(memberId)).toList();
+        if (others.isEmpty()) {
+            return false;
+        }
+        Set<Long> blocked = blocks.findBlockedIds(memberId);
+        return others.stream().anyMatch(blocked::contains) || reports.existsMemberReportBy(memberId, others);
+    }
+
     /** 겹치는 3교시 (없거나 겹침 검사를 끈 설정이면 null) */
     private Meetup findOverlap(Long memberId, Instant meetAt, Long exceptId, Instant now) {
         if (!overlapCheck) {
@@ -553,7 +647,7 @@ public class MeetupService {
     /**
      * 시간 바꾸기. 그대로면 검사하지 않는다 (마감이 지난 성사 3교시도 제목·장소는 고칠 수 있게).
      * 마감이 이미 지났으면 마감은 그대로 두고 모임 시간만 옮긴다 — 마감을 다시 미래로 옮기면
-     * 성사 뒤 나가기와 (중간 합류가 아닌데도) 새 참여가 다시 열린다
+     * (중간 합류가 아닌데도) 새 참여가 다시 열린다. 참여자의 나가기는 update 가 따로 연다 (Meetup.reopenLeave)
      */
     private static void changeSchedule(Meetup meetup, ScheduleChange schedule, Instant now) {
         boolean deadlinePassed = !meetup.getDeadlineAt().isAfter(now);
@@ -656,7 +750,11 @@ public class MeetupService {
         List<Long> people = new ArrayList<>(participations.findMemberIds(id));
         people.addAll(waits.findMemberIds(id));
         waits.deleteByMeetupId(id);
-        notifier.canceled(meetup, people, viewer.id(), false);
+        boolean byStaff = !meetup.isHostedBy(viewer.id());
+        if (byStaff) { // 교수·대학원장이 남의 3교시를 취소 (신고 처리)
+            actionLog.record(viewer, AdminAction.Type.CANCEL_MEETUP, meetup.getHost(), id, meetup.getTitle());
+        }
+        notifier.canceled(meetup, people, viewer.id(), false, byStaff);
         return detail(viewer, id);
     }
 
@@ -673,20 +771,25 @@ public class MeetupService {
             throw new ApiException(HttpStatus.FORBIDDEN, "DELETE_LOCKED",
                     "다른 원우가 참여했거나 지난 3교시는 지울 수 없어요. 열려 있으면 취소해 주세요");
         }
-        // 아직 열려 있던 3교시면 참여자에게 취소를 알린다 (지우면 참여 기록이 사라지니 먼저 읽어 둔다)
-        List<Long> people = meetup.isOpenAt(clock.instant()) ? participations.findMemberIds(id) : List.of();
+        // 아직 열려 있던 3교시면 참여자 · 빈자리 대기자에게 취소를 알린다 (지우면 기록이 사라지니 먼저 읽어 둔다)
+        List<Long> people = new ArrayList<>();
+        if (meetup.isOpenAt(clock.instant())) {
+            people.addAll(participations.findMemberIds(id));
+            people.addAll(waits.findMemberIds(id));
+        }
+        boolean byStaff = !meetup.isHostedBy(viewer.id());
         reports.detachMeetup(id);
         feedback.deleteFor(id);
         settlements.deleteFor(id);
         waits.deleteByMeetupId(id);
         participations.deleteByMeetupId(id);
         notifications.forgetMeetup(id); // 알림함에서 눌러도 열 화면이 없다 (아래 취소 알림은 3교시 목록으로 간다)
-        if (!meetup.isHostedBy(viewer.id())) { // 교수·대학원장이 남의 3교시를 지움 (신고 처리)
+        if (byStaff) { // 교수·대학원장이 남의 3교시를 지움 (신고 처리)
             actionLog.record(viewer, AdminAction.Type.DELETE_MEETUP, meetup.getHost(), id, meetup.getTitle());
         }
         meetups.delete(meetup);
         if (!people.isEmpty()) {
-            notifier.canceled(meetup, people, viewer.id(), true);
+            notifier.canceled(meetup, people, viewer.id(), true, byStaff);
         }
     }
 
@@ -714,12 +817,10 @@ public class MeetupService {
             // 무산된 3교시는 겹침에서 빠져 있었다 — 되살리기 전에 그사이 잡은 연 사람의 다른 3교시와 겹치는지 본다
             checkOverlap(meetup.getHost().getId(), meetup.getMeetAt(), id, now);
             // 참여자도 무산된 사이 같은 시간대 다른 3교시에 참여했을 수 있다 (누구인지는 밝히지 않는다)
-            for (Long memberId : participations.findMemberIds(id)) {
-                if (!meetup.isHostedBy(memberId) && findOverlap(memberId, meetup.getMeetAt(), id, now) != null) {
-                    throw ApiException.conflict("TIME_OVERLAP",
-                            "참여자 중 그사이 같은 시간대 다른 3교시에 참여한 원우가 있어 다시 진행할 수 없어요. 새로 열어 주세요");
-                }
-            }
+            checkParticipantsOverlap(meetup, meetup.getMeetAt(), now,
+                    "참여자 중 그사이 같은 시간대 다른 3교시에 참여한 원우가 있어 다시 진행할 수 없어요. 새로 열어 주세요");
+            // 참여자에게 묻지 않고 되살리니, 그사이 사정이 바뀐 참여자는 모임 전까지 나갈 수 있다
+            meetup.reopenLeave();
         }
         meetup.confirmWithCurrent(now);
         notifier.confirmedByHost(meetup, viewer.id(), revived);
@@ -763,12 +864,14 @@ public class MeetupService {
         Instant now = clock.instant();
         Meetup meetup = meetups.findByIdForUpdate(id).orElseThrow(MeetupService::notFound);
         if (meetup.isHostedBy(viewer.id())) {
-            throw ApiException.badRequest("HOST_CANNOT_LEAVE", "3교시를 연 사람은 나갈 수 없어요. 대신 3교시를 취소해 주세요");
+            throw ApiException.badRequest("HOST_CANNOT_LEAVE",
+                    "3교시를 연 사람은 그냥 나갈 수 없어요. 함께하는 원우에게 연 사람을 넘기고 빠지거나 3교시를 취소해 주세요");
         }
         Participation participation = participations.findByMeetupIdAndMemberId(id, viewer.id())
                 .orElseThrow(() -> ApiException.badRequest("NOT_JOINED", "참여하지 않은 3교시예요"));
-        if (!meetup.isRecruitingAt(now)) {
-            throw ApiException.badRequest("CLOSED", "모집이 끝난 뒤에는 나갈 수 없어요. 단톡방에서 알려 주세요");
+        if (!meetup.isLeavableAt(now, false)
+                && !meetup.isLeavableAt(now, avoids(viewer.id(), participations.findMemberIds(id)))) {
+            throw ApiException.badRequest("CLOSED", "모집이 끝난 뒤에는 나갈 수 없어요. 톡방에서 알려 주세요");
         }
         boolean fullBefore = meetup.isFull();
         boolean reached = meetup.isReached(); // 성사된 3교시라 실명·단톡방을 본 뒤에 나간다
@@ -776,7 +879,8 @@ public class MeetupService {
         meetup.removeParticipant();
         chat.left(meetup, viewer.id());
         if (reached) {
-            leaves.save(new MeetupLeave(viewer.id(), id, now));
+            // 연 사람이 시간을 옮기거나 되살린 3교시에서 나간 것은 횟수에 세지 않는다 (함께 있던 원우가 신고할 수 있게 남긴다)
+            leaves.save(new MeetupLeave(viewer.id(), id, now, meetup.isLeaveReopened()));
         }
         notifier.left(meetup);
         notifyIfSpotOpened(meetup, fullBefore, now);

@@ -3,7 +3,7 @@
 // ⚠️ 플러그인(@capacitor/*) 버전을 올리면 앱도 다시 빌드해서 올려야 한다 (웹과 앱의 플러그인 버전이 맞아야 한다).
 import { Capacitor, registerPlugin, SystemBars, SystemBarsStyle, SystemBarType } from '@capacitor/core'
 import { App } from '@capacitor/app'
-import { Directory, Filesystem } from '@capacitor/filesystem'
+import { Directory, Encoding, Filesystem } from '@capacitor/filesystem'
 import { Haptics, NotificationType } from '@capacitor/haptics'
 import { Keyboard } from '@capacitor/keyboard'
 import { PushNotifications } from '@capacitor/push-notifications'
@@ -14,6 +14,8 @@ import { confirmLeave } from './leaveGuard'
 import type { KakaoFeed } from './share'
 
 export const isApp = Capacitor.isNativePlatform()
+/** 아이폰 앱 (Apple 캘린더처럼 아이폰 앱에서만 다르게 할 것) */
+export const isIosApp = isApp && Capacitor.getPlatform() === 'ios'
 
 /** 알림 채널 (android strings.xml push_channel_id, 서버 FcmPushSender.CHANNEL_ID 와 같은 값) */
 export const PUSH_CHANNEL = 'anam3'
@@ -262,6 +264,26 @@ export async function savePhotoFile(blob: Blob, fileName: string): Promise<SaveR
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 10_000)
   return 'downloaded'
+}
+
+/**
+ * 글 파일 하나를 공유 창으로 넘긴다 (아이폰 앱의 캘린더 파일 등). 앱 임시 폴더에 쓴 뒤 공유한다.
+ * 예전 앱(파일 기능이 없는 빌드)이면 업데이트하라고 알린다
+ */
+export async function shareTextFile(text: string, fileName: string, title: string): Promise<void> {
+  let uri: string
+  try {
+    uri = (await Filesystem.writeFile({ path: fileName, data: text, directory: Directory.Cache, encoding: Encoding.UTF8 }))
+      .uri
+  } catch (e) {
+    if (errorCode(e) === 'UNIMPLEMENTED') throw new Error('앱을 업데이트하면 캘린더에 넣을 수 있어요', { cause: e })
+    throw new Error('파일을 만들지 못했어요', { cause: e })
+  }
+  try {
+    await Share.share({ files: [uri], title, dialogTitle: title })
+  } catch {
+    // 공유 창을 닫았다
+  }
 }
 
 // ---------------- 푸시 ----------------

@@ -78,6 +78,11 @@ public class Memory {
         photos.add(new MemoryPhoto(this, storageKey, photos.size()));
     }
 
+    /** 함께한 원우만 보게 좁힌다 */
+    public void narrow() {
+        this.visibility = Visibility.PARTICIPANTS;
+    }
+
     public boolean isBy(Long memberId) {
         return member.getId().equals(memberId);
     }

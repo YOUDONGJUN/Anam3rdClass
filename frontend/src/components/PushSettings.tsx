@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useLocation } from 'react-router'
 import { BellOff, BellRing, Moon, Share } from 'lucide-react'
 import { usePushSettings } from '../api/queries'
 import type { PushType } from '../api/types'
@@ -49,6 +50,9 @@ export function PushSettings() {
   const toast = useToast()
   const [permission, setPermission] = useState<Permission | null>(null)
   const [busy, setBusy] = useState(false)
+  const { hash } = useLocation()
+  // 앱인데 알림을 못 쓰면 보여 줄 게 없다. 웹은 못 받는 브라우저여도 왜 못 받는지 알려 준다
+  const shown = member !== null && permission !== null && !(isApp && permission === 'unavailable')
 
   useEffect(() => {
     let alive = true
@@ -61,7 +65,22 @@ export function PushSettings() {
     }
   }, [])
 
-  if (!member || permission === null || permission === 'unavailable') return null
+  // "/me#push-settings" (알림함 톱니 · 알림 받기 안내): 권한을 확인한 뒤에야 칸이 생겨서 내 정보가 먼저 내려 주지 못한다
+  useEffect(() => {
+    if (hash === '#push-settings' && shown) document.getElementById('push-settings')?.scrollIntoView({ block: 'start' })
+  }, [hash, shown])
+
+  if (!member || !shown) return null
+  if (permission === 'unavailable') {
+    return (
+      <section id="push-settings" className={`${cardClass} flex scroll-mt-20 flex-col gap-1 px-5 py-5`}>
+        <h2 className="text-[17px] font-extrabold text-ink">알림</h2>
+        <p className="text-sm leading-relaxed text-ink-3">
+          이 브라우저로는 알림을 받을 수 없어요. 크롬 같은 기본 브라우저로 열면 받을 수 있어요. 알림함에는 늘 쌓여요.
+        </p>
+      </section>
+    )
+  }
   const off = new Set(member.pushOff)
   const staff = isStaff(member.role)
 
@@ -118,7 +137,7 @@ export function PushSettings() {
 
   if (permission === 'web-off' || permission === 'web-ios' || permission === 'web-denied') {
     return (
-      <section className={`${cardClass} flex flex-col gap-3 px-5 py-5`}>
+      <section id="push-settings" className={`${cardClass} flex scroll-mt-20 flex-col gap-3 px-5 py-5`}>
         <div>
           <h2 className="text-[17px] font-extrabold text-ink">알림</h2>
           <p className="mt-0.5 text-sm text-ink-3">
@@ -154,7 +173,7 @@ export function PushSettings() {
   }
 
   return (
-    <section className={`${cardClass} flex flex-col gap-3 px-5 py-5`}>
+    <section id="push-settings" className={`${cardClass} flex scroll-mt-20 flex-col gap-3 px-5 py-5`}>
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 className="text-[17px] font-extrabold text-ink">알림</h2>

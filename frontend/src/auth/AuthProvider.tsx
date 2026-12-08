@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { api, ApiError, getToken, setToken, setUnauthorizedHandler, subscribeTokenChange, type SignOutReason } from '../api/client'
 import type { AuthResponse, Member } from '../api/types'
 import { clearReturnPath, clearSignupProgress } from '../lib/kakao'
+import { clearSaved } from '../lib/leaveGuard'
 import { currentPushToken } from '../lib/native'
 import { currentWebEndpoint } from '../lib/webPush'
 import { AuthContext, type AuthState } from './AuthContext'
@@ -31,6 +32,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     memberIdRef.current = null
     clearSignupProgress()
     clearReturnPath()
+    clearSaved()
     qc.clear()
   }, [qc])
 

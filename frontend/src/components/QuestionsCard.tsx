@@ -9,6 +9,7 @@ import { PersonName } from './PersonName'
 import { Button } from './ui'
 import { cardClass, inputClass } from './styles'
 import { useToast } from './toastContext'
+import { useConfirm } from './confirmContext'
 
 const ASK_MAX = 200
 const ANSWER_MAX = 300
@@ -51,6 +52,7 @@ function AnswerForm({ meetupId, q, onDone }: { meetupId: number; q: MeetupQuesti
 function QuestionItem({ meetupId, q, canAnswer, now }: { meetupId: number; q: MeetupQuestion; canAnswer: boolean; now: Date }) {
   const action = useQuestionAction(meetupId)
   const toast = useToast()
+  const confirm = useConfirm()
   const [answering, setAnswering] = useState(false)
   return (
     <li className="flex min-w-0 flex-col gap-1.5 py-3.5">
@@ -73,8 +75,8 @@ function QuestionItem({ meetupId, q, canAnswer, now }: { meetupId: number; q: Me
             type="button"
             className="hit -mr-1 shrink-0 rounded-lg p-1.5 text-ink-3 hover:bg-surface-2 hover:text-ink"
             aria-label="질문 지우기"
-            onClick={() => {
-              if (!window.confirm('이 질문을 지울까요?')) return
+            onClick={async () => {
+              if (!(await confirm('이 질문을 지울까요?'))) return
               action.mutate({ kind: 'delete', id: q.id }, { onError: (e) => toast.show(e.message, 'error') })
             }}
           >

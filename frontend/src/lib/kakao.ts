@@ -32,6 +32,14 @@ function session(): Storage | null {
   }
 }
 
+function local(): Storage | null {
+  try {
+    return window.localStorage
+  } catch {
+    return null
+  }
+}
+
 /** 카카오 로그인 창으로 이동. 로그인 뒤 돌아갈 화면(from)도 기억한다 */
 export function startKakaoLogin(clientId: string, from: string) {
   const state = randomState()
@@ -93,6 +101,12 @@ export interface SignupProgress {
 /** 가입 토큰을 쓸 수 있는 시간 (서버 JwtService.SIGNUP_TTL) */
 export const SIGNUP_TTL_MS = 30 * 60_000
 
+/**
+ * 가입 중인 진행을 남겨 두는 시간. 폰에서 메일 앱에 다녀오는 사이 앱이 닫혀도 이어서 하게 localStorage 에 두고,
+ * 가입 토큰(30분)이 지난 뒤에도 잠시 남겨 "시간이 지났어요"를 알린 다음 버린다
+ */
+export const SIGNUP_KEEP_MS = 2 * 60 * 60_000
+
 /** 가입 토큰이 이미 만료됐는지 (받은 때를 모르는 예전 진행은 모른다고 보고 false) */
 export function signupExpired(progress: SignupProgress, now: number = Date.now()): boolean {
   return progress.tokenAt !== undefined && now - progress.tokenAt > SIGNUP_TTL_MS
@@ -103,18 +117,34 @@ export function saveSignupProgress(progress: SignupProgress) {
   const before = loadSignupProgress()
   const tokenAt =
     before && before.signupToken === progress.signupToken ? (before.tokenAt ?? progress.tokenAt) : Date.now()
-  session()?.setItem(SIGNUP_KEY, JSON.stringify({ ...progress, tokenAt }))
+  try {
+    local()?.setItem(SIGNUP_KEY, JSON.stringify({ ...progress, tokenAt }))
+  } catch {
+    session()?.setItem(SIGNUP_KEY, JSON.stringify({ ...progress, tokenAt }))
+  }
 }
 
-export function loadSignupProgress(): SignupProgress | null {
+export function loadSignupProgress(now: number = Date.now()): SignupProgress | null {
   try {
-    const raw = session()?.getItem(SIGNUP_KEY)
-    return raw ? (JSON.parse(raw) as SignupProgress) : null
+    // 예전 버전이 탭에만 남긴 진행도 읽는다
+    const raw = local()?.getItem(SIGNUP_KEY) ?? session()?.getItem(SIGNUP_KEY)
+    if (!raw) return null
+    const saved = JSON.parse(raw) as SignupProgress
+    if (saved.tokenAt !== undefined && now - saved.tokenAt > SIGNUP_KEEP_MS) {
+      clearSignupProgress()
+      return null
+    }
+    return saved
   } catch {
     return null
   }
 }
 
 export function clearSignupProgress() {
-  session()?.removeItem(SIGNUP_KEY)
+  try {
+    local()?.removeItem(SIGNUP_KEY)
+    session()?.removeItem(SIGNUP_KEY)
+  } catch {
+    // 저장소가 막혀 있으면 지울 것도 없다
+  }
 }

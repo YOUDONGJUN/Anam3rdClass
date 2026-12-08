@@ -130,4 +130,23 @@ class MeetupOverlapApiTest extends ApiTestSupport {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.meetAt").value(at(5, 0).toString()));
     }
+
+    @Test
+    void 연_사람이_시간을_옮길_때_참여자의_다른_3교시와_겹치면_막는다() throws Exception {
+        long mine = open(host, "치맥", at(3, 0));
+        post("/api/meetups/" + mine + "/join", anam, null).andExpect(status().isOk());
+        long other = open(horang, "방탈출", at(6, 0));
+        post("/api/meetups/" + other + "/join", anam, null).andExpect(status().isOk());
+
+        String moved = """
+                {"title":"치맥","description":"","place":"안암역 앞","categories":["BEER"],"purposes":[],
+                 "schedule":{"meetAt":"%s","deadlineAt":"%s"}}
+                """;
+        // 이안암의 21:00(방탈출)과 겹치는 20:00으로는 못 옮긴다 (누구인지는 밝히지 않는다)
+        put("/api/meetups/" + mine, host, moved.formatted(at(5, 0), at(4, 30)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("TIME_OVERLAP"))
+                .andExpect(jsonPath("$.message").value("참여자 중 그 시간대에 다른 3교시가 있는 원우가 있어 옮길 수 없어요"));
+        put("/api/meetups/" + mine, host, moved.formatted(at(3, 30), at(3, 0))).andExpect(status().isOk());
+    }
 }

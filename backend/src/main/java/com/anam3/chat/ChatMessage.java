@@ -86,7 +86,6 @@ public class ChatMessage {
         return message;
     }
 
-    /** 안내 줄: member 가 들어왔다(JOIN) · 나갔다(LEAVE) */
     /** 장소 확정 안내 줄 (body 에 새 장소) */
     public static ChatMessage placeNotice(Meetup meetup, Member member, String place, Instant now) {
         ChatMessage message = new ChatMessage(meetup, member, place, now);
@@ -94,6 +93,14 @@ public class ChatMessage {
         return message;
     }
 
+    /** 정산 요청 안내 줄 (body 에 1인 금액) */
+    public static ChatMessage settleNotice(Meetup meetup, Member payer, int perPerson, Instant now) {
+        ChatMessage message = new ChatMessage(meetup, payer, String.valueOf(perPerson), now);
+        message.kind = ChatKind.SETTLE;
+        return message;
+    }
+
+    /** 안내 줄: member 가 들어왔다(JOIN) · 나갔다(LEAVE) · 연 사람이 됐다(HOST) */
     public static ChatMessage notice(Meetup meetup, Member member, ChatKind kind, Instant now) {
         ChatMessage message = new ChatMessage(meetup, member, null, now);
         message.kind = kind;

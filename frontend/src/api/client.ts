@@ -3,6 +3,11 @@
 const BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '')
 const TOKEN_KEY = 'anam3.token'
 const SLOW_AFTER_MS = 3500
+/**
+ * 이만큼 지나도 답이 없으면 끊고 알린다 (지하 술집처럼 연결은 됐는데 데이터가 안 오는 곳에서 버튼이 끝없이 돌지 않게).
+ * 잠든 서버가 깨는 데 1분까지 걸릴 수 있어 그보다 넉넉히
+ */
+const TIMEOUT_MS = 75_000
 
 export class ApiError extends Error {
   readonly status: number
@@ -97,12 +102,15 @@ export async function api<T>(path: string, options: { method?: Method; body?: un
     markedSlow = true
     changeSlow(1)
   }, SLOW_AFTER_MS)
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), TIMEOUT_MS)
 
   try {
     const res = await fetch(BASE + path, {
       method: options.method ?? 'GET',
       headers,
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      signal: controller.signal,
     })
     // 쓰는 동안 서버가 로그인을 늘려 주면(새 토큰) 바꿔 끼운다
     const renewed = res.headers.get('X-Renewed-Token')
@@ -130,9 +138,13 @@ export async function api<T>(path: string, options: { method?: Method; body?: un
     return data as T
   } catch (e) {
     if (e instanceof ApiError) throw e
+    if (controller.signal.aborted) {
+      throw new ApiError(0, 'TIMEOUT', '응답이 너무 늦어요. 인터넷 연결을 확인하고 다시 시도해 주세요')
+    }
     throw new ApiError(0, 'NETWORK', '서버에 연결하지 못했어요. 인터넷 연결을 확인해 주세요')
   } finally {
     clearTimeout(timer)
+    clearTimeout(timeout)
     if (markedSlow) changeSlow(-1)
   }
 }

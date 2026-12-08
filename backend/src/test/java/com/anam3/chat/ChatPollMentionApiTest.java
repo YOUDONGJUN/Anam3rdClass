@@ -53,10 +53,8 @@ class ChatPollMentionApiTest extends ApiTestSupport {
     }
 
     @Test
-    void 부른_원우는_조용히_해_둔_톡방이어도_알림을_받는다() throws Exception {
+    void 부른_원우에게_알리고_조용히_해_둔_톡방이면_알림함에만_담는다() throws Exception {
         room();
-        put(url() + "/mute", anam, "{\"muted\":true}").andExpect(status().isNoContent());
-
         post(url(), host, "{\"body\":\"7시까지 와요\",\"mentions\":[" + refOf("이안암") + "]}").andExpect(status().isOk())
                 .andExpect(jsonPath("$.mentions", contains("이안암")));
 
@@ -65,6 +63,13 @@ class ChatPollMentionApiTest extends ApiTestSupport {
 
         get(url(), anam).andExpect(jsonPath("$.messages[-1].mentionsMe").value(true));
         get(url(), horang).andExpect(jsonPath("$.messages[-1].mentionsMe").value(false));
+
+        // 톡방 알림을 꺼 두었으면 폰은 울리지 않고 알림함에만 (부르기로 끈 알림을 뚫지 못하게)
+        put(url() + "/mute", horang, "{\"muted\":true}").andExpect(status().isNoContent());
+        post(url(), host, "{\"body\":\"호랑 어디?\",\"mentions\":[" + refOf("박호랑") + "]}").andExpect(status().isOk());
+        assertThat(chats("horang-phone")).extracting(PushMessage::body).containsExactly("김고대: 7시까지 와요");
+        assertThat(jdbc.queryForObject("select count(*) from notifications where body = ?", Integer.class,
+                "김고대님이 나를 불렀어요: 호랑 어디?")).isEqualTo(1);
 
         // 톡방에 없는 사람은 부를 수 없다
         post(url(), host, "{\"body\":\"누구?\",\"mentions\":[99999]}").andExpect(status().isBadRequest())

@@ -26,7 +26,9 @@ import com.anam3.meetup.MeetupRepository;
 import com.anam3.meetup.Participation;
 import com.anam3.meetup.ParticipationRepository;
 import com.anam3.member.Member;
+import com.anam3.chat.ChatService;
 import com.anam3.push.PushNotifier;
+import com.anam3.push.QuietHours;
 import com.anam3.settlement.SettlementDtos.SettlementDue;
 import com.anam3.settlement.SettlementDtos.SettlementInfo;
 import com.anam3.settlement.SettlementDtos.SettlementRequest;
@@ -46,6 +48,8 @@ public class SettlementService {
     static final Duration OPEN_FOR = Duration.ofDays(7);
     /** 다시 알리기 간격 */
     static final Duration REMIND_EVERY = Duration.ofHours(24);
+    /** 정산을 만들고 이만큼 지나도 안 보낸 원우가 있으면 한 번 저절로 다시 알린다 (계산한 원우가 끌 수 있다) */
+    static final Duration AUTO_REMIND_AFTER = Duration.ofDays(3);
     private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("M월 d일 HH:mm")
             .withZone(ZoneId.of("Asia/Seoul"));
 
@@ -55,11 +59,14 @@ public class SettlementService {
     private final ParticipationRepository participations;
     private final MeetupMapper mapper;
     private final PushNotifier notifier;
+    /** 톡방에 "○○님이 정산을 요청했어요" */
+    private final ChatService chat;
     private final Clock clock;
 
     public SettlementService(SettlementRepository settlements, SettlementShareRepository shares,
             MeetupRepository meetups, ParticipationRepository participations, MeetupMapper mapper,
-            PushNotifier notifier, Clock clock) {
+            PushNotifier notifier, ChatService chat, Clock clock) {
+        this.chat = chat;
         this.settlements = settlements;
         this.shares = shares;
         this.meetups = meetups;
@@ -110,12 +117,19 @@ public class SettlementService {
         int sent = (int) list.stream().filter(SettlementShare::isSent).count();
         boolean mine = s.isPaidBy(viewer.id());
         Instant remindableAt = s.getRemindedAt().plus(REMIND_EVERY);
-        boolean waiting = sent < list.size();
+        boolean waiting = sent < list.size() && !s.isClosed();
         Member payer = s.getPayer();
+        Instant autoAt = mine && waiting && s.isAutoRemind() && s.getAutoRemindedAt() == null
+                ? later(s.getCreatedAt().plus(AUTO_REMIND_AFTER), remindableAt) : null;
         return new SettlementView(person(payer, meetup, viewer, revealed, refs), mine, s.getTotal(),
                 s.getPerPerson(), list.size() + 1, views, sent, tossUrl(payer.getTossId(), s.getPerPerson()),
-                payer.getKakaoPayUrl(), mine && sent == 0, mine && waiting && !now.isBefore(remindableAt),
-                mine && waiting ? remindableAt : null, s.isDone(), s.getCreatedAt());
+                payer.getKakaoPayUrl(), mine && sent == 0 && !s.isClosed(), mine && waiting && !now.isBefore(remindableAt),
+                mine && waiting ? remindableAt : null, s.isDone(), s.getCreatedAt(), s.isAutoRemind(), autoAt,
+                s.isClosed());
+    }
+
+    private static Instant later(Instant a, Instant b) {
+        return a.isAfter(b) ? a : b;
     }
 
     private PersonView person(Member member, Meetup meetup, LoginMember viewer,
@@ -164,12 +178,17 @@ public class SettlementService {
         }
         debtors.forEach(m -> shares.save(new SettlementShare(settlement, m)));
         notifier.settlementRequested(settlement, debtors.stream().map(Member::getId).toList(), false);
+        // 계산은 톡방에서 이야기하다 하니, 톡방에도 남긴다 (누르면 상세의 정산 칸으로)
+        chat.settlementRequested(meetup, viewer.id(), settlement.getPerPerson());
     }
 
     /** 고치기: 계산한 사람, 아직 아무도 안 보냈을 때만 (보낸 사람이 있으면 취소하고 다시 만든다) */
     public void update(LoginMember viewer, Long meetupId, SettlementRequest req) {
         Instant now = clock.instant();
         Settlement settlement = lockOwn(viewer, meetupId, "계산한 원우만 고칠 수 있어요");
+        if (settlement.isClosed()) {
+            throw ApiException.badRequest("SETTLEMENT_CLOSED", "닫힌 정산이에요");
+        }
         List<SettlementShare> list = shares.findWithMember(settlement.getId());
         if (list.stream().anyMatch(SettlementShare::isSent)) {
             throw ApiException.conflict("SETTLEMENT_LOCKED", "이미 보낸 원우가 있어서 고칠 수 없어요. 취소하고 다시 만들어 주세요");
@@ -208,6 +227,56 @@ public class SettlementService {
         notifier.settlementReminded(settlement, unsent);
     }
 
+    /** 저절로 다시 알리기 켜고 끄기: 계산한 사람 */
+    public void changeAutoRemind(LoginMember viewer, Long meetupId, boolean on) {
+        lockOwn(viewer, meetupId, "계산한 원우만 바꿀 수 있어요").changeAutoRemind(on);
+    }
+
+    /**
+     * 저절로 다시 알리기 (ReminderJob 이 1분마다): 만든 지 3일이 지났고, 마지막으로 알린 지 하루가 지났고, 아직 안 보낸 원우가
+     * 있는 정산에 한 번. 밤(0~8시)에는 하지 않는다. 알린 정산 수를 돌려준다
+     */
+    public int autoRemind() {
+        Instant now = clock.instant();
+        if (QuietHours.contains(now)) {
+            return 0;
+        }
+        int sent = 0;
+        for (Settlement s : settlements.findDueForAutoRemind(now.minus(AUTO_REMIND_AFTER), now.minus(REMIND_EVERY))) {
+            s.autoReminded(now);
+            List<Long> unsent = shares.findUnsentMemberIds(s.getId());
+            if (!unsent.isEmpty()) {
+                notifier.settlementReminded(s, unsent);
+                sent++;
+            }
+        }
+        return sent;
+    }
+
+    /**
+     * 탈퇴할 때: 내가 계산한, 아직 안 끝난 정산은 받을 사람이 없으니 닫고(기록은 남는다) 아직 안 보낸 원우에게 알린다.
+     * 내가 아직 안 보낸 몫은 뺀다 — 그래서 남은 원우가 모두 보냈으면 정산 끝, 남은 원우가 없으면 정산을 닫고 계산한 원우에게 알린다
+     */
+    public void releaseFor(Long memberId) {
+        Instant now = clock.instant();
+        for (Settlement s : settlements.findOpenPaidBy(memberId)) {
+            notifier.settlementClosed(s, shares.findUnsentMemberIds(s.getId()), true);
+            s.close(now);
+        }
+        for (SettlementShare due : shares.findDueOf(memberId)) {
+            Settlement s = due.getSettlement();
+            shares.delete(due);
+            List<SettlementShare> rest = shares.findWithMember(s.getId());
+            if (rest.isEmpty()) {
+                notifier.settlementClosed(s, List.of(s.getPayer().getId()), false);
+                s.close(now);
+            } else if (rest.stream().allMatch(SettlementShare::isSent)) {
+                s.done(now);
+                notifier.settlementDone(s, memberId);
+            }
+        }
+    }
+
     /** 계산한 사람이 한 사람 몫을 받았어요(또는 취소)로 표시 — 현금으로 받았을 때 */
     public void markShare(LoginMember viewer, Long meetupId, Long ref, boolean sent) {
         Settlement settlement = lockOwn(viewer, meetupId, "계산한 원우만 받았는지 표시할 수 있어요");
@@ -229,6 +298,9 @@ public class SettlementService {
 
     private void mark(Settlement settlement, LoginMember viewer, Long memberId, boolean sent) {
         Instant now = clock.instant();
+        if (settlement.isClosed()) {
+            throw ApiException.badRequest("SETTLEMENT_CLOSED", "닫힌 정산이에요");
+        }
         List<SettlementShare> list = shares.findWithMember(settlement.getId());
         SettlementShare share = list.stream().filter(sh -> sh.getMember().getId().equals(memberId)).findFirst()
                 .orElseThrow(() -> memberId.equals(viewer.id())

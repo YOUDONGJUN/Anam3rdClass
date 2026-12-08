@@ -8,7 +8,7 @@ import { MeetupRow, MeetupRowSkeleton } from '../components/MeetupRow'
 import { EmptyState, ErrorState } from '../components/ui'
 import { buttonClass, cardClass } from '../components/styles'
 import { useNow } from '../lib/hooks'
-import { isLive } from '../lib/meetup'
+import { isLive, quietRooms } from '../lib/meetup'
 import { formatWon } from '../lib/settlement'
 import { formatDayLabel, formatRelative, formatTime } from '../lib/time'
 
@@ -75,13 +75,20 @@ function SettlementDues() {
 /** 처음에 보일 톡방 수 (더 있으면 "모두 보기") */
 const ROOMS_SHOWN = 4
 
-/** 톡방: 메시지가 있는 내 3교시 톡방을 최근 순으로. 안 읽은 수가 붙는다 */
-function ChatRooms() {
+/**
+ * 톡방: 메시지가 있는 내 3교시 톡방을 최근 순으로 (안 읽은 수가 붙는다).
+ * 그 아래에 아직 메시지가 없는 다가오는 내 3교시 톡방 (막 연 3교시도 톡방을 찾을 수 있게)
+ */
+function ChatRooms({ mine }: { mine: MeetupSummary[] }) {
   const { data } = useChatRooms()
   const now = useNow(60_000)
   const [all, setAll] = useState(false)
-  if (!data || data.rooms.length === 0) return null
-  const rooms = all ? data.rooms : data.rooms.slice(0, ROOMS_SHOWN)
+  if (!data) return null
+  const quiet = quietRooms(mine, data.rooms.map((r) => r.meetupId), now)
+  const count = data.rooms.length + quiet.length
+  if (count === 0) return null
+  const shownRooms = all ? data.rooms : data.rooms.slice(0, ROOMS_SHOWN)
+  const shownQuiet = all ? quiet : quiet.slice(0, Math.max(0, ROOMS_SHOWN - shownRooms.length))
   return (
     <section className={`${cardClass} mb-6 overflow-hidden`} aria-labelledby="rooms-title">
       <h2 id="rooms-title" className="flex items-center gap-2 border-b border-line px-5 py-3.5 text-[15px] font-extrabold text-ink">
@@ -94,7 +101,7 @@ function ChatRooms() {
         )}
       </h2>
       <ul className="divide-y divide-line">
-        {rooms.map((r) => (
+        {shownRooms.map((r) => (
           <li key={r.meetupId}>
             <Link to={`/meetups/${r.meetupId}/chat`} className="flex items-center gap-3 px-5 py-3.5 hover:bg-surface-2">
               <span className="min-w-0 flex-1">
@@ -124,14 +131,27 @@ function ChatRooms() {
             </Link>
           </li>
         ))}
+        {shownQuiet.map((m) => (
+          <li key={`quiet-${m.id}`}>
+            <Link to={`/meetups/${m.id}/chat`} className="flex items-center gap-3 px-5 py-3.5 hover:bg-surface-2">
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[15px] font-bold text-ink">{m.title}</span>
+                <span className="mt-0.5 block truncate text-[13px] text-ink-3">아직 대화가 없어요 · 첫 인사를 건네 보세요</span>
+              </span>
+              <span className="shrink-0 text-[12px] text-ink-3">
+                {formatDayLabel(m.meetAt, now)} {formatTime(m.meetAt)}
+              </span>
+            </Link>
+          </li>
+        ))}
       </ul>
-      {data.rooms.length > ROOMS_SHOWN && (
+      {count > ROOMS_SHOWN && (
         <button
           type="button"
           onClick={() => setAll((v) => !v)}
           className="flex h-11 w-full items-center justify-center border-t border-line text-sm font-semibold text-ink-3 hover:bg-surface-2 hover:text-ink"
         >
-          {all ? '접기' : `톡방 ${data.rooms.length}개 모두 보기`}
+          {all ? '접기' : `톡방 ${count}개 모두 보기`}
         </button>
       )}
     </section>
@@ -203,7 +223,7 @@ export function MyMeetupsPage() {
       </BoardHero>
 
       <BoardSheet>
-        <ChatRooms />
+        <ChatRooms mine={all} />
         <SettlementDues />
         {tab === 'upcoming' && <WaitingList />}
 

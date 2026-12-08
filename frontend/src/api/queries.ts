@@ -26,6 +26,7 @@ import type {
   Member,
   MeetupCreateInput,
   MeetupMemories,
+  MemberActivity,
   Memory,
   MemoryFeed,
   MemoryVisibility,
@@ -203,14 +204,14 @@ export function useMyWaits() {
   return useQuery({ queryKey: keys.myWaits, queryFn: () => api<MeetupSummary[]>('/api/me/waits') })
 }
 
-/** 연 사람 도구: 참여자 내보내기 · 연 사람 넘기기 (ref: 참여 번호) */
+/** 연 사람 도구: 참여자 내보내기 · 연 사람 넘기기 (ref: 참여 번호, leave: 못 가게 된 연 사람이 넘기면서 빠진다) */
 export function useHostTool() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, ref, kind }: { id: number; ref: number; kind: 'kick' | 'transfer' }) =>
+    mutationFn: ({ id, ref, kind, leave }: { id: number; ref: number; kind: 'kick' | 'transfer'; leave?: boolean }) =>
       kind === 'kick'
         ? api<MeetupDetail>(`/api/meetups/${id}/participants/${ref}`, { method: 'DELETE' })
-        : api<MeetupDetail>(`/api/meetups/${id}/host`, { method: 'POST', body: { ref } }),
+        : api<MeetupDetail>(`/api/meetups/${id}/host`, { method: 'POST', body: { ref, leave: leave === true } }),
     onSuccess: (d) => afterMeetupChange(qc, d),
   })
 }
@@ -298,6 +299,15 @@ export function useStopSeries() {
   })
 }
 
+/** 멈춘 정기 3교시 다시 켜기 (다음 주부터) */
+export function useResumeSeries() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: number) => api<MeetupDetail>(`/api/meetups/${id}/series/resume`, { method: 'POST' }),
+    onSuccess: (d) => afterMeetupChange(qc, d),
+  })
+}
+
 // ---------------- "오늘 한잔?" 손들기 ----------------
 
 export function useHands(enabled = true) {
@@ -365,6 +375,8 @@ export function useAddSeats() {
 export type SettlementAction =
   | { kind: 'create' | 'update'; input: SettlementInput }
   | { kind: 'cancel' | 'remind' }
+  /** 저절로 다시 알리기 켜고 끄기 (계산한 사람) */
+  | { kind: 'autoRemind'; on: boolean }
   /** 보냈어요 (내 몫) */
   | { kind: 'sent'; sent: boolean }
   /** 받았어요 (계산한 사람이 한 사람 몫을 표시) */
@@ -389,6 +401,8 @@ export function useSettlementAction() {
           return api<MeetupDetail>(`${base}/sent`, { method: 'PUT', body: { sent: action.sent } })
         case 'share':
           return api<MeetupDetail>(`${base}/shares/${action.ref}`, { method: 'PUT', body: { sent: action.sent } })
+        case 'autoRemind':
+          return api<MeetupDetail>(`${base}/auto-remind`, { method: 'PUT', body: { on: action.on } })
       }
     },
     onSuccess: (d) => afterMeetupChange(qc, d),
@@ -688,12 +702,37 @@ export function useAdminMembers() {
   return useQuery({ queryKey: [...keys.admin, 'members'], queryFn: () => api<AdminMember[]>('/api/admin/members') })
 }
 
-export function useAdminMeetups() {
-  return useQuery({ queryKey: [...keys.admin, 'meetups'], queryFn: () => api<MeetupSummary[]>('/api/admin/meetups') })
+/** 관리 화면 목록 한 번에 가져오는 개수 ('더 보기'로 늘린다) */
+export const ADMIN_PAGE = 200
+
+/** 관리 화면 3교시: 최근 limit 개, q 가 있으면 제목·장소로 찾기 (서버에서) */
+export function useAdminMeetups(limit = ADMIN_PAGE, q = '') {
+  const query = q.trim()
+  return useQuery({
+    queryKey: [...keys.admin, 'meetups', limit, query],
+    queryFn: () =>
+      api<MeetupSummary[]>(
+        `/api/admin/meetups?limit=${limit}${query ? `&q=${encodeURIComponent(query)}` : ''}`,
+      ),
+    placeholderData: (previous) => previous,
+  })
 }
 
-export function useAdminReports() {
-  return useQuery({ queryKey: [...keys.admin, 'reports'], queryFn: () => api<Report[]>('/api/admin/reports') })
+export function useAdminReports(limit = ADMIN_PAGE) {
+  return useQuery({
+    queryKey: [...keys.admin, 'reports', limit],
+    queryFn: () => api<Report[]>(`/api/admin/reports?limit=${limit}`),
+    placeholderData: (previous) => previous,
+  })
+}
+
+/** 한 원우의 최근 활동 (원우 창을 열 때) */
+export function useAdminMemberActivity(memberId: number | null) {
+  return useQuery({
+    queryKey: [...keys.admin, 'member-activity', memberId],
+    queryFn: () => api<MemberActivity>(`/api/admin/members/${memberId}/activity`),
+    enabled: memberId !== null,
+  })
 }
 
 /** 운영 지표 (대학원장 전용): 최근 8주 · 학교별 최근 4주 */
@@ -995,6 +1034,15 @@ export function useCreateMemory(meetupId: number) {
         body: { caption: input.caption, visibility: input.visibility, photoKeys },
       })
     },
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.memories }),
+  })
+}
+
+/** "함께한 원우만"으로 좁히기 (함께한 원우 누구나) */
+export function useNarrowMemory() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: number) => api<Memory>(`/api/memories/${id}/narrow`, { method: 'POST' }),
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.memories }),
   })
 }

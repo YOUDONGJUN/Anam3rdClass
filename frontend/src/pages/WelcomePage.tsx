@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useLocation, useNavigate } from 'react-router'
-import { EyeOff, Mail, MailCheck, ShieldCheck } from 'lucide-react'
+import { EyeOff, Mail, MailCheck, ShieldCheck, Ticket } from 'lucide-react'
 import { api, ApiError } from '../api/client'
 import { useAuthConfig, useDevMembers, useSignupOptions } from '../api/queries'
 import type { AuthStep, DevMember } from '../api/types'
@@ -16,6 +16,7 @@ import { Button, FormError, Spinner } from '../components/ui'
 import { saveReturnPath, startKakaoLogin } from '../lib/kakao'
 import { appInfo, appleSignIn, isApp, kakaoAppToken } from '../lib/native'
 import { affiliation } from '../lib/person'
+import { invitedToMeetup } from '../lib/meetup'
 import { useSlowServer } from '../lib/hooks'
 
 /** Apple 로고 */
@@ -97,27 +98,31 @@ function KakaoLoginButton({ from }: { from: string }) {
     }
   }
 
-  if (config.isPending || (isApp && info.isPending)) return <Spinner label="불러오는 중" />
+  // 서버를 깨우는 동안(최대 1분)에도 이메일 로그인은 바로 보인다
+  const loading = config.isPending || (isApp && info.isPending)
   return (
     <div className="flex flex-col gap-3">
-      {info.data?.appleAvailable && <AppleLoginButton from={from} />}
-      <button
-        type="button"
-        disabled={(!nativeKakao && !clientId) || leaving}
-        onClick={() => {
-          if (nativeKakao) {
-            void appLogin()
-            return
-          }
-          if (!clientId) return
-          setLeaving(true)
-          startKakaoLogin(clientId, from)
-        }}
-        className="inline-flex h-13 w-full items-center justify-center gap-2 rounded-xl bg-kakao text-base font-semibold text-on-kakao transition-[filter,transform] select-none hover:brightness-95 active:scale-[0.98] disabled:opacity-50"
-      >
-        <KakaoSymbol />
-        {leaving ? (nativeKakao ? '카카오 로그인 중…' : '카카오로 이동하는 중…') : '카카오로 시작하기'}
-      </button>
+      {loading && <Spinner label="불러오는 중" />}
+      {!loading && info.data?.appleAvailable && <AppleLoginButton from={from} />}
+      {!loading && (
+        <button
+          type="button"
+          disabled={(!nativeKakao && !clientId) || leaving}
+          onClick={() => {
+            if (nativeKakao) {
+              void appLogin()
+              return
+            }
+            if (!clientId) return
+            setLeaving(true)
+            startKakaoLogin(clientId, from)
+          }}
+          className="inline-flex h-13 w-full items-center justify-center gap-2 rounded-xl bg-kakao text-base font-semibold text-on-kakao transition-[filter,transform] select-none hover:brightness-95 active:scale-[0.98] disabled:opacity-50"
+        >
+          <KakaoSymbol />
+          {leaving ? (nativeKakao ? '카카오 로그인 중…' : '카카오로 이동하는 중…') : '카카오로 시작하기'}
+        </button>
+      )}
       <Link
         to="/login/email"
         onClick={() => saveReturnPath(from)}
@@ -200,7 +205,7 @@ const PROMISES = [
 const STEPS = [
   { title: '3교시를 열어요', body: '시간·장소·인원만 정하면 끝' },
   { title: '사람이 모여요', body: '몇 명 모였는지 바로 보여요' },
-  { title: '성사되면 공개', body: '참여자끼리 실명·단톡방 공개' },
+  { title: '성사되면 공개', body: '참여자끼리 실명 공개 · 톡방에서 이야기' },
 ]
 
 /** 1~10은 "다섯"처럼 우리말로, 그 밖은 숫자로 */
@@ -259,6 +264,15 @@ export function WelcomePage() {
       <section className="flex flex-col px-4 pt-6 pb-10 sm:px-10 lg:min-h-dvh lg:justify-center lg:px-16 lg:py-12">
         <div className="mx-auto w-full max-w-sm">
           <SignOutNotice />
+          {invitedToMeetup(from) && (
+            <p className="mb-4 flex items-start gap-2.5 rounded-xl bg-accent-soft px-4 py-3 text-sm leading-relaxed text-accent-ink">
+              <Ticket className="mt-0.5 size-4 shrink-0" aria-hidden />
+              <span>
+                <b className="font-bold">원우가 보낸 3교시 링크예요.</b> 로그인하면 바로 그 3교시로 이어져요. 처음이면 학교 메일로
+                한 번만 인증하면 돼요.
+              </span>
+            </p>
+          )}
           {slow && <p className="mb-4 rounded-xl bg-surface-2 px-4 py-3 text-sm text-ink-2">서버를 깨우는 중이에요. 최대 1분 걸릴 수 있어요</p>}
           <div className="rounded-3xl border border-line bg-surface p-6 shadow-[0_12px_40px_-16px_rgb(0_0_0/0.18)] sm:p-7">
             <h2 className="text-xl font-extrabold tracking-[-0.02em] text-ink">

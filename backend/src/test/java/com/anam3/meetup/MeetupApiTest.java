@@ -106,7 +106,7 @@ class MeetupApiTest extends ApiTestSupport {
     }
 
     @Test
-    void 교수도_3교시에서는_일반_원우처럼_이름이_가려지고_취소만_할_수_있다() throws Exception {
+    void 교수도_3교시에서는_일반_원우처럼_이름이_가려지고_고쳐도_단톡방_링크는_그대로다() throws Exception {
         long id = createMeetup(host, 3, 6, IN_2H, IN_1H, CHAT);
         String manager = managerToken("professor", "정교수", 58);
 
@@ -114,12 +114,16 @@ class MeetupApiTest extends ApiTestSupport {
                 .andExpect(jsonPath("$.revealed").value(false))
                 .andExpect(jsonPath("$.host.name").value("김*대"))
                 .andExpect(jsonPath("$.openChatUrl").isEmpty())
-                .andExpect(jsonPath("$.canEdit").value(false))
+                .andExpect(jsonPath("$.canEdit").value(true))
                 .andExpect(jsonPath("$.canCancel").value(true));
 
+        // 교수는 링크를 볼 수 없어 빈칸으로 보내지만, 링크는 지워지지 않는다
         put("/api/meetups/" + id, manager, """
                 {"title":"바꿈","description":"","place":"안암","categories":["BEER"],"purposes":[],"openChatUrl":""}
-                """).andExpect(status().isForbidden());
+                """).andExpect(status().isOk());
+        get("/api/meetups/" + id, host)
+                .andExpect(jsonPath("$.title").value("바꿈"))
+                .andExpect(jsonPath("$.openChatUrl").value(CHAT));
         post("/api/meetups/" + id + "/cancel", manager, null)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CANCELED"));

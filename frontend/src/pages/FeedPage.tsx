@@ -9,6 +9,7 @@ import { FeedFilterBar, FeedToolbar, FilterSheet, OriginNote, SortSheet } from '
 import { MeetupRow, MeetupRowSkeleton } from '../components/MeetupRow'
 import { NextDeparture } from '../components/NextDeparture'
 import { HandCard } from '../components/HandCard'
+import { MyNextCard } from '../components/MyNextCard'
 import { PushPromptCard } from '../components/PushPromptCard'
 import { FeedbackPromptCard } from '../components/FeedbackSheet'
 import { EmptyState, ErrorState, Segmented } from '../components/ui'
@@ -77,6 +78,19 @@ function RankingTeaser() {
       </span>
       <ChevronRight className="size-4 shrink-0 text-ink-3" aria-hidden />
     </Link>
+  )
+}
+
+/** 우리 학교 목록이 비었을 때: 연합에 열린 3교시가 있으면 그리로 (없으면 보이지 않는다) */
+function FederationLink({ onOpen }: { onOpen: () => void }) {
+  const { data } = useMeetups('upcoming', 'all')
+  const count = data?.length ?? 0
+  if (count === 0) return null
+  return (
+    <button type="button" onClick={onOpen} className={buttonClass('secondary')}>
+      <Globe2 className="size-4" aria-hidden />
+      연합에 {count}개 열려 있어요
+    </button>
   )
 }
 
@@ -219,12 +233,11 @@ export function FeedPage() {
       </BoardHero>
 
       <BoardSheet>
+        {/* 목록보다 먼저: 어제 3교시 후기 · 공지 · 곧 모이는 내 3교시. 손들기 · 알림 권유 · 랭킹은 목록 아래로 —
+            폰 한 화면 안에 열린 3교시가 보이게 */}
         {scope === 'upcoming' && <FeedbackPromptCard />}
         <PinnedNotice />
-        {/* 손들기는 우리 학교 안에서만 모은다 */}
-        {scope === 'upcoming' && <PushPromptCard />}
-        {scope === 'upcoming' && board === 'school' && <HandCard />}
-        {scope === 'upcoming' && <RankingTeaser />}
+        {scope === 'upcoming' && <MyNextCard mine={mine.data ?? []} now={now} />}
 
         <div className="mb-3 flex items-center justify-between gap-4 px-1">
           <h2 className="text-[19px] font-extrabold tracking-[-0.02em] text-ink">
@@ -314,13 +327,20 @@ export function FeedPage() {
                 body={
                   federated
                     ? '곧 다른 학교 특수대학원도 함께해요 🙌'
-                    : '안 모이면 조용히 사라져요. 부담 없이 열어 보세요'
+                    : '안 모이면 조용히 사라져요. 부담 없이 열어 보세요. 먼저 열기 민망하면 아래에서 손만 들어도 돼요'
                 }
                 action={
-                  <Link to={federated ? '/meetups/new?audience=ALL' : '/meetups/new'} className={buttonClass('primary')}>
-                    <Plus className="size-4" strokeWidth={2.6} aria-hidden />
-                    {federated ? '연합 3교시 열기' : '3교시 열기'}
-                  </Link>
+                  <div className="flex flex-wrap justify-center gap-2">
+                    <Link
+                      to={federated ? '/meetups/new?audience=ALL' : '/meetups/new'}
+                      className={buttonClass('primary')}
+                    >
+                      <Plus className="size-4" strokeWidth={2.6} aria-hidden />
+                      {federated ? '연합 3교시 열기' : '3교시 열기'}
+                    </Link>
+                    {/* 우리 학교가 비었으면 연합에 열린 것으로 이어 준다 */}
+                    {!federated && <FederationLink onOpen={() => go({ board: 'all' })} />}
+                  </div>
                 }
               />
             ) : (
@@ -369,6 +389,15 @@ export function FeedPage() {
                 {isFetching ? '불러오는 중' : '지난 3교시 더 보기'}
               </button>
             )}
+          </div>
+        )}
+
+        {scope === 'upcoming' && (
+          <div className="mt-8">
+            {/* 손들기는 우리 학교 안에서만 모은다 */}
+            {board === 'school' && <HandCard />}
+            <PushPromptCard />
+            <RankingTeaser />
           </div>
         )}
       </BoardSheet>

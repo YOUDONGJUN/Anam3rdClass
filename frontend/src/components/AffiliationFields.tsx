@@ -14,6 +14,9 @@ interface Props {
   cohortLocked?: boolean
   /** 지금 학과 이름 — 숨긴 학과면 목록에 없어서 따로 보여 준다 */
   currentDepartmentLabel?: string | null
+  /** 가입 버튼을 눌렀는데 비어 있다 (칸 아래 한 줄) */
+  cohortError?: string | null
+  departmentError?: string | null
 }
 
 /** 기수(최신 → 1기)와 학과 선택. 가입 화면과 관리 화면(원우 프로필 고치기)에서 같이 쓴다 */
@@ -25,6 +28,8 @@ export function AffiliationFields({
   onDepartmentChange,
   cohortLocked = false,
   currentDepartmentLabel = null,
+  cohortError = null,
+  departmentError = null,
 }: Props) {
   const { data, isPending, isError } = useSignupOptions()
   const school = data?.schools.find((s) => s.id === schoolId)
@@ -38,7 +43,7 @@ export function AffiliationFields({
     <>
       <Field
         label="기수"
-        error={isError ? '기수 목록을 불러오지 못했어요. 새로고침해 주세요' : null}
+        error={isError ? '기수 목록을 불러오지 못했어요. 새로고침해 주세요' : cohortError}
         hint={
           cohortLocked
             ? '기수는 가입한 날에만 직접 고칠 수 있어요. 바꾸려면 교수\u2060·\u2060대학원장에게 요청해 주세요'
@@ -47,10 +52,12 @@ export function AffiliationFields({
               : undefined
         }
       >
-        {({ id, describedBy }) => (
+        {({ id, describedBy, invalid }) => (
           <select
             id={id}
+            name="cohort"
             aria-describedby={describedBy}
+            aria-invalid={invalid || undefined}
             className={inputClass}
             value={cohort}
             disabled={isPending || cohortLocked}
@@ -68,7 +75,7 @@ export function AffiliationFields({
         )}
       </Field>
 
-      <fieldset>
+      <fieldset aria-describedby={departmentError ? 'department-error' : undefined}>
         <legend className="mb-2 text-[15px] font-semibold text-ink">
           학과
           {!mixed && school?.graduateSchool && (
@@ -87,7 +94,9 @@ export function AffiliationFields({
               <label
                 key={d.id}
                 className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border px-4 text-[15px] font-semibold transition-colors has-focus-visible:ring-2 has-focus-visible:ring-accent ${
-                  active ? 'border-board bg-board text-on-board' : 'border-line-strong bg-surface text-ink hover:border-ink-3'
+                  active
+                    ? 'border-board bg-board text-on-board'
+                    : `${departmentError ? 'border-danger' : 'border-line-strong'} bg-surface text-ink hover:border-ink-3`
                 }`}
               >
                 <input
@@ -121,6 +130,11 @@ export function AffiliationFields({
             </p>
           )}
         </div>
+        {departmentError && (
+          <p id="department-error" className="mt-2 text-sm leading-relaxed text-danger-ink">
+            {departmentError}
+          </p>
+        )}
       </fieldset>
     </>
   )

@@ -5,6 +5,7 @@ import java.util.List;
 
 import com.anam3.feedback.MeetupFeedback.Rating;
 import com.anam3.meetup.MeetupCategory;
+import com.anam3.meetup.MeetupDtos.PersonView;
 import com.anam3.school.SchoolDtos.SchoolTag;
 
 public final class FeedbackDtos {
@@ -12,16 +13,21 @@ public final class FeedbackDtos {
     private FeedbackDtos() {
     }
 
-    /** 앱을 열면 물어볼 3교시 (가장 최근 것부터). until 까지만 묻는다 */
+    /**
+     * 앱을 열면 물어볼 3교시 (가장 최근 것부터). until 까지만 묻는다.
+     * people: 나 말고 함께한 원우 (ref 로 "안 온 원우"를 고른다)
+     */
     public record FeedbackPending(Long meetupId, String title, String place, List<MeetupCategory> categories,
-            Instant meetAt, int participantCount, Instant until) {
+            Instant meetAt, int participantCount, Instant until, List<PersonView> people) {
     }
 
     /**
      * 후기 남기기. skip=true 면 답하지 않고 닫기 (다시 묻지 않는다).
      * met=false 면 rating 은 보지 않는다. met=true 면 rating 이 있어야 한다.
+     * noShowRefs: 안 온 원우의 참여 번호 (선택, 익명 — met=true 일 때만 본다)
      */
-    public record FeedbackRequest(Boolean met, Rating rating, Boolean skip) {
+    public record FeedbackRequest(Boolean met, Rating rating, Boolean skip,
+            @jakarta.validation.constraints.Size(max = 30) List<Long> noShowRefs) {
 
         public boolean skipping() {
             return Boolean.TRUE.equals(skip);

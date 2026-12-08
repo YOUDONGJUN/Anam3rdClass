@@ -1,4 +1,4 @@
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { MeetupOptionTags } from './MeetupOptionTags'
 import { Check, MapPin, Repeat } from 'lucide-react'
 import type { MeetupSummary } from '../api/types'
@@ -15,18 +15,21 @@ import { PurposeTags } from './PurposeTags'
 import { StatusPill } from './StatusPill'
 import { Button } from './ui'
 import { useToast } from './toastContext'
+import { useConfirm } from './confirmContext'
 
 /** 목록에서 바로 참여. block 이면 목록 맨 위 "곧 모여요" 카드처럼 큰 버튼 */
 export function QuickJoin({ meetup, block = false }: { meetup: MeetupSummary; block?: boolean }) {
   const action = useMeetupAction()
   const toast = useToast()
+  const confirm = useConfirm()
   const mine = useMyMeetups()
+  const navigate = useNavigate()
   return (
     <Button
       size={block ? 'lg' : 'sm'}
       className={`relative z-10 ${block ? 'w-full' : ''}`}
       loading={action.isPending}
-      onClick={() => {
+      onClick={async () => {
         // 마감 뒤(중간 합류) 참여는 되돌릴 수 없어서 한 번 더 묻는다
         const clash = findOverlap(mine.data ?? [], new Date(meetup.meetAt), meetup.id)
         if (clash) {
@@ -35,7 +38,7 @@ export function QuickJoin({ meetup, block = false }: { meetup: MeetupSummary; bl
         }
         // 실명이 언제 보이는지 · 마감 뒤 참여는 되돌릴 수 없다는 것을 묻는다
         const ask = joinConfirmMessage(meetup, seenNameNotice())
-        if (ask && !window.confirm(ask)) return
+        if (ask && !(await confirm(ask))) return
         markNameNoticeSeen()
         action.mutate(
           { id: meetup.id, action: 'join' },
@@ -48,6 +51,10 @@ export function QuickJoin({ meetup, block = false }: { meetup: MeetupSummary; bl
                     ? '성사! 이제 서로 이름이 보여요'
                     : '참여했어요. 이제 함께하는 사람들 이름이 보여요',
                 'ok',
+                // 다음에 할 일로 바로: 성사됐으면 함께하는 원우(이름 공개), 아니면 톡방에서 인사
+                d.status === 'CONFIRMED'
+                  ? { label: '누구랑 가요?', onClick: () => navigate(`/meetups/${d.id}`) }
+                  : { label: '톡방 가기', onClick: () => navigate(`/meetups/${d.id}/chat`) },
               ),
             onError: (e) => toast.show(e.message, 'error'),
           },
@@ -187,19 +194,11 @@ export function MeetupRow({
               </span>
             </>
           )}
-          {meetup.audience !== 'ALL' && (
-            <span className="hidden sm:inline">
-              {'\u00a0· '}
-              <PersonName person={meetup.host} showMe={false} />
-            </span>
-          )}
         </p>
-        {meetup.audience === 'ALL' && (
-          // 연합: 어느 학교 사람이 열었는지 늘 보여준다 (모바일에서도)
-          <p className="mt-1 flex min-w-0 items-center gap-1 text-[13px] text-ink-3">
-            <PersonName person={meetup.host} showMe={false} showSchool />
-          </p>
-        )}
+        {/* 누가 열었는지 (기수 · 학과, 연합이면 학교도): "낄까?"를 정하는 큰 단서라 폰에서도 늘 보인다 */}
+        <p className="mt-1 flex min-w-0 items-center gap-1 text-[13px] text-ink-3">
+          <PersonName person={meetup.host} showMe={false} showSchool={meetup.audience === 'ALL'} />
+        </p>
       </div>
     </article>
   )

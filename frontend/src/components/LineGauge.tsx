@@ -127,8 +127,10 @@ interface RouteProps extends GaugeProps {
   highlightIndex?: number | null
   /** 연합 3교시처럼 여러 학교가 섞이면 학교 배지를 붙인다 */
   showSchool?: boolean
-  /** 다른 사람 옆의 ⋯ 버튼 (신고·차단) */
+  /** 다른 사람 옆의 ⋯ 버튼 (신고·차단 · 연 사람·운영진에게는 원우 관리) */
   onPersonMenu?: (person: PersonView) => void
+  /** ⋯ 버튼 이름 (화면 읽기용, 기본 '신고·차단') */
+  menuLabel?: string
 }
 
 /** 상세용 세로 노선도: 참여자 이름이 역 이름처럼 나열된다 */
@@ -141,6 +143,7 @@ export function ParticipantRoute({
   highlightIndex,
   showSchool = false,
   onPersonMenu,
+  menuLabel = '신고·차단',
 }: RouteProps) {
   const target = min ?? 1
   const reached = count >= target
@@ -182,12 +185,11 @@ export function ParticipantRoute({
                 style={stopStyle(filled, transfer, reached, fill, 3)}
               />
             </span>
-            {/* 역 이름 */}
-            <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2">
-              {person ? (
-                <span className="flex min-w-0 flex-1 items-center gap-2 text-[15px] text-ink">
-                  {/* 좁은 화면: 이름·기수·배지·개설은 다음 줄로 넘기고, ⋯ 버튼은 늘 오른쪽 끝 */}
-                  <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            {/* 역 이름 — 좁은 화면: 이름·기수·배지·개설·성사 표시는 다음 줄로 넘기고, ⋯ 버튼은 늘 오른쪽 끝 한 줄에 */}
+            <div className="flex min-w-0 flex-1 items-center gap-2 py-2">
+              <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                {person ? (
+                  <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[15px] text-ink">
                     <PersonName person={person} showSchool={showSchool} wrap />
                     {person.host && (
                       <span className="shrink-0 rounded border border-line-strong px-1.5 py-0.5 text-[11px] font-bold text-ink-2">
@@ -195,29 +197,33 @@ export function ParticipantRoute({
                       </span>
                     )}
                   </span>
-                  {onPersonMenu && !person.me && person.ref !== null && (
-                    <button
-                      type="button"
-                      aria-label={`${person.name} 신고·차단`}
-                      onClick={() => onPersonMenu(person)}
-                      className="hit -my-2 ml-auto flex size-9 shrink-0 items-center justify-center rounded-lg text-ink-3 hover:bg-surface-2 hover:text-ink"
-                    >
-                      <Ellipsis className="size-4" aria-hidden />
-                    </button>
-                  )}
-                </span>
-              ) : (
-                <span className="text-[15px] text-ink-3">빈자리</span>
-              )}
-              {transfer && (
-                <span
-                  className={`shrink-0 rounded-md px-2 py-1 text-xs font-bold ${
-                    reached ? 'bg-ok-soft text-ok-ink' : 'bg-accent-soft text-accent-ink'
-                  }`}
-                >
-                  {min === null ? '무조건 진행' : reached ? '성사 지점 도착' : `${min}명이면 성사`}
-                </span>
-              )}
+                ) : (
+                  <span className="text-[15px] text-ink-3">빈자리</span>
+                )}
+                {transfer && (
+                  <span
+                    className={`shrink-0 rounded-md px-2 py-1 text-xs font-bold ${
+                      reached ? 'bg-ok-soft text-ok-ink' : 'bg-accent-soft text-accent-ink'
+                    }`}
+                  >
+                    {min === null ? '무조건 진행' : reached ? '성사 지점 도착' : `${min}명이면 성사`}
+                  </span>
+                )}
+              </div>
+              {onPersonMenu &&
+                (person && !person.me && person.ref !== null ? (
+                  <button
+                    type="button"
+                    aria-label={`${person.name} ${menuLabel}`}
+                    onClick={() => onPersonMenu(person)}
+                    className="hit -my-2 flex size-9 shrink-0 items-center justify-center rounded-lg text-ink-3 hover:bg-surface-2 hover:text-ink"
+                  >
+                    <Ellipsis className="size-4" aria-hidden />
+                  </button>
+                ) : (
+                  // ⋯ 가 없는 줄(나 · 빈자리)도 같은 폭을 비워 성사 표시가 한 줄로 맞는다
+                  <span aria-hidden className="size-9 shrink-0" />
+                ))}
             </div>
           </li>
         )

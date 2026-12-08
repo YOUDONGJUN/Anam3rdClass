@@ -36,7 +36,19 @@ import { ReportDialog, type ReportTargetInfo } from '../components/ReportDialog'
 import { ErrorState, Spinner } from '../components/ui'
 import { buttonClass } from '../components/styles'
 import { useToast } from '../components/toastContext'
-import { coarsePointer, groupMessages, isNotice, nextReaction, noticeText, previewOf, quoteOf, replyLabel, unreadCount } from '../lib/chat'
+import { useConfirm } from '../components/confirmContext'
+import {
+  coarsePointer,
+  groupMessages,
+  isNotice,
+  nextReaction,
+  noticeText,
+  previewOf,
+  quoteOf,
+  readOnlyText,
+  replyLabel,
+  unreadCount,
+} from '../lib/chat'
 import { copyText } from '../lib/clipboard'
 import { setKeyboardBar } from '../lib/native'
 import { affiliation } from '../lib/person'
@@ -155,6 +167,7 @@ export function ChatPage() {
   const id = Number(useParams().id)
   const navigate = useNavigate()
   const toast = useToast()
+  const confirm = useConfirm()
   const room = useChatRoom(id)
   const {
     page,
@@ -411,14 +424,14 @@ export function ChatPage() {
   const canChangePlace = canWrite && page?.canChangePlace === true
 
   /** 2차 정하기: 가장 많이 고른 곳 (같으면 먼저 올린 곳) — 서버와 같은 기준으로 먼저 묻는다 */
-  function decide(m: ChatMessage) {
+  async function decide(m: ChatMessage) {
     const options = m.poll?.options ?? []
     const top = options.reduce<(typeof options)[number] | null>((best, o) => (o.count > (best?.count ?? 0) ? o : best), null)
     if (!top) {
       toast.show('아직 아무도 장소를 고르지 않았어요', 'error')
       return
     }
-    if (!window.confirm(`2차를 '${top.label}'(${top.count}명)로 정할까요?\n\n• 더는 고를 수 없어요\n• 톡방에 "2차는 ${top.label}!"이 올라가요`)) return
+    if (!(await confirm(`2차를 '${top.label}'(${top.count}명)로 정할까요?\n\n• 더는 고를 수 없어요\n• 톡방에 "2차는 ${top.label}!"이 올라가요`))) return
     void decideAfter(m.id, top.id).catch(failToast)
   }
 
@@ -619,8 +632,8 @@ export function ChatPage() {
     }
   }
 
-  function unpinFromBar() {
-    if (window.confirm('톡방 공지를 내릴까요?')) void setPin(null)
+  async function unpinFromBar() {
+    if (await confirm('톡방 공지를 내릴까요?')) void setPin(null)
   }
 
   function fold() {
@@ -635,7 +648,7 @@ export function ChatPage() {
   }
 
   async function deleteMessage(m: ChatMessage) {
-    if (!window.confirm('이 메시지를 지울까요?\n\n• 모두에게 "지운 메시지"로 보여요')) return
+    if (!(await confirm('이 메시지를 지울까요?\n\n• 모두에게 "지운 메시지"로 보여요'))) return
     try {
       await remove(m.id)
       if (replyTo?.id === m.id) setReplyTo(null)
@@ -727,7 +740,7 @@ export function ChatPage() {
           {page?.canPin && (
             <button
               type="button"
-              onClick={unpinFromBar}
+              onClick={() => void unpinFromBar()}
               className="h-11 shrink-0 rounded-lg px-2 text-[13px] font-semibold text-ink-3 hover:bg-surface-2 hover:text-ink"
             >
               내리기
@@ -822,11 +835,21 @@ export function ChatPage() {
                     <span className="h-px flex-1 bg-accent/40" />
                   </div>
                 )}
-                {isNotice(m) ? (
+                {isNotice(m) && m.kind === 'SETTLE' ? (
+                  // 정산 요청 줄: 눌러서 상세의 정산 칸으로 (송금 버튼 · 보냈어요)
+                  <p className="my-3 flex justify-center" data-mid={m.id}>
+                    <Link
+                      to={`/meetups/${page.meetupId}#settlement`}
+                      className="max-w-[85%] rounded-full bg-ok-soft px-3 py-1 text-center text-[12px] font-bold text-ok-ink underline-offset-2 [overflow-wrap:anywhere] [word-break:keep-all] hover:underline"
+                    >
+                      {noticeText(m)} · 정산 보기
+                    </Link>
+                  </p>
+                ) : isNotice(m) ? (
                   <p className="my-3 flex justify-center" data-mid={m.id}>
                     <span
                       className={`max-w-[85%] rounded-full px-3 py-1 text-center text-[12px] [overflow-wrap:anywhere] [word-break:keep-all] ${
-                        m.kind === 'PLACE' ? 'bg-accent/12 font-bold text-accent-ink' : 'bg-surface-2 text-ink-3'
+                        m.kind === 'PLACE' || m.kind === 'HOST' ? 'bg-accent/12 font-bold text-accent-ink' : 'bg-surface-2 text-ink-3'
                       }`}
                     >
                       {noticeText(m)}
@@ -851,7 +874,7 @@ export function ChatPage() {
                     onClosePoll={() => void closePoll(m.id).catch(failToast)}
                     afterOrigin={afterOrigin}
                     onPassAfter={(pass) => void passAfter(m.id, pass).catch(failToast)}
-                    onDecideAfter={() => decide(m)}
+                    onDecideAfter={() => void decide(m)}
                     onSetPlace={canChangePlace ? () => setPlaceFrom(placeNameIn(m)) : undefined}
                   />
                 )}
@@ -915,7 +938,7 @@ export function ChatPage() {
       {/* 입력 */}
       {page && !page.canWrite ? (
         <p className="shrink-0 border-t border-line bg-surface px-4 pt-3 pb-[calc(12px+env(safe-area-inset-bottom))] text-center text-sm text-ink-3">
-          취소된 3교시라 읽기만 할 수 있어요
+          {readOnlyText(page.status)}
         </p>
       ) : (
         <>

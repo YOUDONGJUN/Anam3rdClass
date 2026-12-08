@@ -213,12 +213,17 @@ public class ReportService {
         return new TargetState(reporterCounts(ids, now), strikeCounts(ids), now);
     }
 
-    /** 관리 화면: 대학원장은 모든 신고, 교수는 자기 학교 신고. 처리 안 된 것부터 */
+    /** 관리 화면 신고 목록 기본 개수 · 최대 개수 ('더 보기'가 늘린다) */
+    public static final int LIST_LIMIT = 200;
+    static final int MAX_LIST_LIMIT = 2000;
+
+    /** 관리 화면: 대학원장은 모든 신고, 교수는 자기 학교 신고. 처리 안 된 것부터 limit 개 */
     @Transactional(readOnly = true)
-    public List<ReportView> list(LoginMember viewer) {
+    public List<ReportView> list(LoginMember viewer, int limit) {
+        PageRequest page = PageRequest.of(0, Math.max(1, Math.min(limit, MAX_LIST_LIMIT)));
         List<Report> found = viewer.isOwner()
-                ? reports.findForOwner(PageRequest.of(0, 200))
-                : reports.findForSchool(viewer.schoolId(), MemberRole.USER, PageRequest.of(0, 200));
+                ? reports.findForOwner(page)
+                : reports.findForSchool(viewer.schoolId(), MemberRole.USER, page);
         TargetState state = stateOf(found);
         return found.stream().map(r -> view(r, viewer, state)).toList();
     }

@@ -60,7 +60,7 @@ import com.anam3.storage.PhotoUploads;
 /**
  * 3교시 톡방. 지금 함께하는 원우(연 사람 포함)만 들어온다 — 나가거나 내보내지면 더는 못 본다.
  * 이름은 3교시 공개 규칙을 따른다 (성사 전에는 서로 가려진 이름, 성사되면 실명).
- * 취소된 3교시 톡방은 읽기만 된다.
+ * 취소된 3교시 톡방, 모이지 못하고 모임 시간이 지난(무산) 톡방, 모인 지 7일이 지난 톡방은 읽기만 된다.
  * <p>
  * 새 메시지는 열린 화면에 실시간으로 알리고(LiveHub), 톡방을 보고 있지 않은 원우에게만 폰 알림을 보낸다.
  * 답장 · 공감 · 톡방 공지(연 사람이 메시지 하나를 위에 올린다)도 있다. 공감·공지가 바뀌면 "chat-change" 로 알린다.
@@ -77,6 +77,8 @@ public class ChatService {
     private static final Duration NIGHT_BEFORE = Duration.ofHours(3);
     private static final Duration NIGHT_AFTER = Duration.ofHours(6);
     private static final Duration KEEP = Duration.ofDays(PhotoLimits.CHAT_KEEP_DAYS);
+    /** 모인 3교시 톡방은 모임 시간부터 이만큼 지나면 읽기만 된다 (정산·추억 이야기를 할 만큼) */
+    static final Duration WRITE_AFTER = Duration.ofDays(7);
     /** 2차 카드: 성사돼서 모인 3교시가 모임 시간부터 8시간 동안 */
     static final Duration AFTER_WINDOW = Duration.ofHours(8);
     static final String AFTER_QUESTION = "2차 갈 사람?";
@@ -100,6 +102,7 @@ public class ChatService {
     private final RateLimiter sendLimit;
     private final RateLimiter pushLimit;
     private final RateLimiter reactLimit;
+    private final RateLimiter mentionLimit;
 
     public ChatService(ChatMessageRepository messages, ChatStateRepository states, ChatReactionRepository reactions,
             MeetupRepository meetups, ParticipationRepository participations, MemberRepository members,
@@ -128,10 +131,12 @@ public class ChatService {
         this.pushLimit = limits.create(1, Duration.ofSeconds(30));
         // 공감은 1분에 60번까지 (눌렀다 뗐다 도배 방지)
         this.reactLimit = limits.create(60, Duration.ofMinutes(1));
+        // 같은 원우가 같은 원우를 부르는 알림은 10분에 한 번
+        this.mentionLimit = limits.create(1, Duration.ofMinutes(10));
     }
 
-    /** 톡방에 들어갈 수 있는 3교시와 지금 함께하는 사람들 */
-    private record Room(Meetup meetup, List<Participation> people) {
+    /** 톡방에 들어갈 수 있는 3교시와 지금 함께하는 사람들 (now: 톡방을 연 때) */
+    private record Room(Meetup meetup, List<Participation> people, Instant now) {
 
         Set<Long> memberIds() {
             return people.stream().map(p -> p.getMember().getId()).collect(Collectors.toSet());
@@ -143,8 +148,18 @@ public class ChatService {
             return refs;
         }
 
+        /**
+         * 글을 쓸 수 있는지: 취소되지 않았고, 모임 전이거나(무산돼도 모임 전이면 되살릴 수 있어 이야기한다)
+         * 성사돼서 모인 지 7일 안. 그 밖에는 읽기만 된다 (끝난 톡방에서 알림이 계속 울리지 않게)
+         */
         boolean canWrite() {
-            return !meetup.isCanceled();
+            if (meetup.isCanceled()) {
+                return false;
+            }
+            if (now.isBefore(meetup.getMeetAt())) {
+                return true;
+            }
+            return meetup.isReached() && now.isBefore(meetup.getMeetAt().plus(WRITE_AFTER));
         }
     }
 
@@ -155,7 +170,7 @@ public class ChatService {
         if (people.stream().noneMatch(p -> p.getMember().getId().equals(viewer.id()))) {
             throw ApiException.forbidden("함께하는 원우만 톡방에 들어갈 수 있어요");
         }
-        return new Room(meetup, people);
+        return new Room(meetup, people, clock.instant());
     }
 
     // ---------- 보기 ----------
@@ -723,12 +738,23 @@ public class ChatService {
      * 폰 알림은 3교시 변경 알림(PushNotifier.changed)이 보낸다
      */
     public void placeChanged(Meetup meetup, Long actorId) {
-        ChatMessage notice = messages.saveAndFlush(ChatMessage.placeNotice(meetup, members.getReferenceById(actorId),
+        postNotice(meetup, actorId, ChatMessage.placeNotice(meetup, members.getReferenceById(actorId),
                 meetup.getPlace(), clock.instant()));
-        if (participations.findMemberIds(meetup.getId()).contains(actorId)) {
+    }
+
+    /** 정산 요청 → 톡방에 "💸 ○○님이 정산을 요청했어요 · 1인 ○원" (화면에서 누르면 상세의 정산 칸으로) */
+    public void settlementRequested(Meetup meetup, Long payerId, int perPerson) {
+        postNotice(meetup, payerId, ChatMessage.settleNotice(meetup, members.getReferenceById(payerId), perPerson,
+                clock.instant()));
+    }
+
+    /** 누가 한 일을 알리는 안내 줄을 남기고 톡방에 알린다 (한 사람이 참여자면 그 사람은 읽은 것으로) */
+    private void postNotice(Meetup meetup, Long actorId, ChatMessage message) {
+        ChatMessage notice = messages.saveAndFlush(message);
+        List<Long> people = participations.findMemberIds(meetup.getId());
+        if (people.contains(actorId)) {
             stateOf(meetup, actorId).readUpTo(notice.getId());
         }
-        List<Long> people = participations.findMemberIds(meetup.getId());
         Long meetupId = meetup.getId();
         afterCommit(() -> live.publish(people, "chat", Map.of("meetupId", meetupId, "messageId", notice.getId())));
     }
@@ -736,6 +762,11 @@ public class ChatService {
     /** 나갔거나 내보내졌다 → 톡방에 "○○님이 나갔어요" (내보낸 것은 드러내지 않는다) */
     public void left(Meetup meetup, Long memberId) {
         notice(meetup, memberId, ChatKind.LEAVE);
+    }
+
+    /** 연 사람이 바뀌었다 → 톡방에 "○○님이 연 사람이 됐어요" (왜 바뀌었는지는 드러내지 않는다. 폰 알림은 PushNotifier.hostChanged) */
+    public void hostChanged(Meetup meetup, Long newHostId) {
+        notice(meetup, newHostId, ChatKind.HOST);
     }
 
     private ChatMessage notice(Meetup meetup, Long memberId, ChatKind kind) {
@@ -849,7 +880,7 @@ public class ChatService {
             String senderName = mine ? "나"
                     : mapper.personView(sender, viewer, MeetupMapper.canSeeRealNames(m, viewer, true),
                             m.isHostedBy(sender.getId()), null).name();
-            String preview = last.isNotice() ? noticeText(last.getKind(), senderName, last.getBody())
+            String preview = last.isNotice() ? noticeText(last.getKind(), senderName, last.getBody(), mine)
                     : last.isDeleted() ? "지운 메시지예요"
                     : !mine && hidden.contains(sender.getId()) ? "차단한 원우의 메시지예요"
                     : last.getSticker() != null ? ChatStickers.preview(last.getSticker())
@@ -880,9 +911,11 @@ public class ChatService {
         Member sender = message.getMember();
         Set<Long> muted = new HashSet<>(states.findMutedMemberIds(m.getId()));
         Set<Long> blockedSender = blocks.findBlockerIds(sender.getId());
+        // 나를 부른 알림은 같은 원우에게서 10분에 한 번만 (같은 사람을 계속 불러 폰을 울리지 못하게)
         List<Long> called = mentioned.stream()
                 .filter(id -> !id.equals(sender.getId()) && !blockedSender.contains(id))
                 .filter(id -> !live.isViewing(id, m.getId()))
+                .filter(id -> mentionLimit.tryAcquire(sender.getId() + ">" + id, now))
                 .toList();
         // 알림함에 담을 원우 (조용히 해 둔 톡방은 빼고 · 30초 묶음과 상관없이)
         List<Long> inbox = room.memberIds().stream()
@@ -914,8 +947,10 @@ public class ChatService {
             PushMessage call = new PushMessage(PushType.CHAT, m.getTitle(), name + "님이 나를 불렀어요: " + text, path,
                     "chat-" + m.getId() + "-mention-" + message.getId());
             notifications.record(called, call);
-            if (!quiet) {
-                push.sendPushOnly(called, call);
+            // 톡방 알림을 꺼 둔 원우는 알림함에만 (폰은 울리지 않는다)
+            List<Long> ring = called.stream().filter(id -> !muted.contains(id)).toList();
+            if (!quiet && !ring.isEmpty()) {
+                push.sendPushOnly(ring, call);
             }
         }
     }
@@ -924,7 +959,9 @@ public class ChatService {
 
     private static void requireWritable(Room room) {
         if (!room.canWrite()) {
-            throw ApiException.badRequest("CHAT_CLOSED", "취소된 3교시 톡방이라 읽기만 할 수 있어요");
+            throw ApiException.badRequest("CHAT_CLOSED", room.meetup().isCanceled() ? "취소된 3교시 톡방이라 읽기만 할 수 있어요"
+                    : room.meetup().isReached() ? "모인 지 7일이 지난 톡방이라 읽기만 할 수 있어요"
+                    : "모이지 못한 3교시 톡방이라 읽기만 할 수 있어요");
         }
     }
 
@@ -957,12 +994,26 @@ public class ChatService {
                 "톡방 사진은 하루에 " + PhotoLimits.CHAT_PER_DAY + "장까지 보낼 수 있어요");
     }
 
-    static String noticeText(ChatKind kind, String name, String body) {
+    /** 톡방 목록 미리보기의 안내 줄. mine: 내가 한 일이면 "나님이"가 아니라 톡방 안내 줄처럼 쓴다 */
+    static String noticeText(ChatKind kind, String name, String body, boolean mine) {
+        String who = mine ? "내가" : name + "님이";
+        String by = mine ? "" : name + "님이 ";
         return switch (kind) {
-            case JOIN -> name + "님이 들어왔어요";
-            case PLACE -> "📍 " + name + "님이 장소를 확정했어요: " + body;
-            default -> name + "님이 나갔어요";
+            case JOIN -> who + " 들어왔어요";
+            case PLACE -> "📍 " + by + "장소를 확정했어요: " + body;
+            case SETTLE -> "💸 " + by + "정산을 요청했어요 · 1인 " + won(body);
+            case HOST -> "👑 " + who + " 연 사람이 됐어요";
+            default -> who + " 나갔어요";
         };
+    }
+
+    /** "12300" → "12,300원" (숫자가 아니면 그대로) */
+    static String won(String amount) {
+        try {
+            return String.format(java.util.Locale.ROOT, "%,d원", Integer.parseInt(amount));
+        } catch (NumberFormatException e) {
+            return amount;
+        }
     }
 
     static String shorten(String text, int max) {

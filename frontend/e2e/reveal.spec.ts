@@ -1,32 +1,14 @@
-import { expect, test, type APIRequestContext } from '@playwright/test'
-import { expectNoOverflow, loginAs, newUser, watchErrors } from './helpers'
+import { expect, test } from '@playwright/test'
+import { acceptConfirms, expectNoOverflow, freeDay, loginAs, newUser, watchErrors } from './helpers'
 
 // 성사 순간 이름 공개 · 모집 마감 시각 · 톡방에서 1차 장소 확정
 
-/** 두 사람 모두 3교시가 없는 날 (같은 서버에서 다시 돌려도 시간이 겹치지 않게) */
-async function freeDay(request: APIRequestContext, tokens: string[]) {
-  const busy = new Set<string>()
-  for (const token of tokens) {
-    const mine = (await (
-      await request.get('/api/me/meetups?limit=500', { headers: { Authorization: `Bearer ${token}` } })
-    ).json()) as Array<{ meetAt: string }>
-    mine.forEach((m) => busy.add(new Date(new Date(m.meetAt).getTime() + 9 * 3600_000).toISOString().slice(0, 10)))
-  }
-  for (let day = 2; day < 30; day++) {
-    // 한국 시간 그날 21:30
-    const kst = new Date(Date.now() + 9 * 3600_000 + day * 86_400_000)
-    const key = kst.toISOString().slice(0, 10)
-    if (!busy.has(key)) return new Date(`${key}T21:30:00+09:00`)
-  }
-  throw new Error('비어 있는 날이 없어요')
-}
-
 test('성사되면 이름이 한 장씩 공개되고, 연 사람은 톡방에서 장소를 확정한다', async ({ page, browser }) => {
-  page.on('dialog', (d) => void d.accept())
+  await acceptConfirms(page)
   const errors = watchErrors(page)
   const host = await loginAs(page, { name: '김고대' })
   const guest = await newUser(browser, '박호랑')
-  guest.page.on('dialog', (d) => void d.accept())
+  await acceptConfirms(guest.page)
 
   // 김고대가 최소 2명으로 열고 → 박호랑이 참여하면 성사
   const meetAt = await freeDay(page.request, [host.token, guest.token])

@@ -104,7 +104,7 @@ class SettlementApiTest extends ApiTestSupport {
         PushMessage request = last("horang-phone");
         assertThat(request.type()).isEqualTo(PushType.SETTLE);
         assertThat(request.body()).isEqualTo("정산 요청 · 1인 33,400원");
-        assertThat(request.path()).isEqualTo("/meetups/" + meetupId);
+        assertThat(request.path()).isEqualTo("/meetups/" + meetupId + "#settlement"); // 상세의 정산 칸으로 바로
         assertThat(last("host-phone").body()).isEqualTo(request.body());
         assertThat(pushes.to("anam-phone")).isEmpty(); // 계산한 사람에게는 보내지 않는다
 

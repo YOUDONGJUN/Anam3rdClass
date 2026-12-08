@@ -19,6 +19,7 @@ import {
   HeartHandshake,
   MessageCircleQuestion,
   Repeat,
+  Settings,
   type LucideIcon,
 } from 'lucide-react'
 import { useNotifications, useReadAllNotifications, useReadEverything, useUnreadNotifications } from '../api/queries'
@@ -116,16 +117,27 @@ export function NotificationsPage() {
           <h1 className="text-[28px] leading-tight font-extrabold tracking-[-0.03em] text-ink">알림</h1>
           <p className="mt-1 text-[15px] text-ink-2">내 3교시 소식과 톡이 30일 동안 모여요.</p>
         </div>
-        {chatUnread > 0 && (
-          <button
-            type="button"
-            onClick={() => readEverything.mutate()}
-            disabled={readEverything.isPending}
-            className="hit shrink-0 rounded-lg px-2 py-1 text-sm font-bold text-accent-ink disabled:opacity-60"
+        <div className="flex shrink-0 items-center gap-1">
+          {chatUnread > 0 && (
+            <button
+              type="button"
+              onClick={() => readEverything.mutate()}
+              disabled={readEverything.isPending}
+              className="hit shrink-0 rounded-lg px-2 py-1 text-sm font-bold text-accent-ink disabled:opacity-60"
+            >
+              모두 읽음
+            </button>
+          )}
+          {/* 어떤 알림을 폰으로 받을지는 내 정보의 알림 칸에서 고른다 */}
+          <Link
+            to="/me#push-settings"
+            aria-label="알림 설정"
+            title="알림 설정"
+            className="hit flex size-10 items-center justify-center rounded-lg text-ink-2 hover:bg-surface-2 hover:text-ink"
           >
-            모두 읽음
-          </button>
-        )}
+            <Settings className="size-5" aria-hidden />
+          </Link>
+        </div>
       </div>
 
       <div role="tablist" aria-label="알림 종류" className="mb-4 flex gap-1.5">
@@ -166,6 +178,11 @@ export function NotificationsPage() {
               tab === 'CHAT'
                 ? '참여한 3교시 톡방에 새 메시지가 오면 톡방마다 한 줄로 모여요.'
                 : '내 3교시에 누가 참여하거나, 참여한 3교시가 성사되면 여기 알려 드려요.'
+            }
+            action={
+              <Link to="/me#push-settings" className="text-sm font-semibold text-accent-ink underline underline-offset-4">
+                폰으로 받을 알림 고르기
+              </Link>
             }
           />
         </div>

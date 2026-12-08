@@ -5,6 +5,7 @@ import type { ErrorLogItem, ErrorSource } from '../../api/types'
 import { Button, EmptyState, ErrorState, Segmented, Spinner } from '../../components/ui'
 import { cardClass } from '../../components/styles'
 import { useToast } from '../../components/toastContext'
+import { useConfirm } from '../../components/confirmContext'
 import { formatDateTime, formatRelative } from '../../lib/time'
 import { BackupCard } from './AdminBackups'
 
@@ -73,6 +74,7 @@ export function Errors() {
   const errors = useAdminErrors()
   const resolveAll = useResolveError()
   const toast = useToast()
+  const confirm = useConfirm()
   const [show, setShow] = useState<'open' | 'all'>('open')
   if (errors.isPending) return <Spinner />
   if (errors.isError) return <ErrorState message={errors.error.message} onRetry={() => void errors.refetch()} />
@@ -96,8 +98,8 @@ export function Errors() {
             variant="secondary"
             size="sm"
             disabled={resolveAll.isPending}
-            onClick={() => {
-              if (!window.confirm(`오류 ${errors.data.open}개를 모두 해결로 표시할까요? 다시 나면 다시 보여요.`)) return
+            onClick={async () => {
+              if (!(await confirm(`오류 ${errors.data.open}개를 모두 해결로 표시할까요?\n\n• 다시 나면 다시 보여요`))) return
               resolveAll.mutate(null, { onError: (err) => toast.show(err.message, 'error') })
             }}
           >

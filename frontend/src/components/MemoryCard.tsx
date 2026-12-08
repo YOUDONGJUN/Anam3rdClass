@@ -2,13 +2,14 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import { Flag, Globe2, Trash2, TrainFront, Users } from 'lucide-react'
 import { absoluteUrl } from '../api/client'
-import { useDeleteMemory } from '../api/queries'
+import { useDeleteMemory, useNarrowMemory } from '../api/queries'
 import type { Memory } from '../api/types'
 import { formatDate, formatRelative } from '../lib/time'
 import { PersonName } from './PersonName'
 import { PhotoViewer } from './PhotoViewer'
 import { cardClass } from './styles'
 import { useToast } from './toastContext'
+import { useConfirm } from './confirmContext'
 
 /**
  * 추억 한 장: 사진(옆으로 넘김) · 한 줄 · 올린 사람 · 어느 3교시.
@@ -30,13 +31,29 @@ export function MemoryCard({
   /** 사진 칸 비율 (가로÷세로): 첫 사진에 맞추되 9:16 ~ 4:3 사이로. 불러오기 전에는 4:5 */
   const [ratio, setRatio] = useState(4 / 5)
   const remove = useDeleteMemory()
+  const narrow = useNarrowMemory()
   const toast = useToast()
+  const confirm = useConfirm()
   const urls = m.photos.map((p) => p.url)
 
-  function del() {
-    if (!window.confirm('이 추억을 지울까요?\n\n• 사진도 함께 지워지고 되돌릴 수 없어요')) return
+  async function del() {
+    if (!(await confirm('이 추억을 지울까요?\n\n• 사진도 함께 지워지고 되돌릴 수 없어요'))) return
     remove.mutate(m.id, {
       onSuccess: () => toast.show('추억을 지웠어요'),
+      onError: (e) => toast.show(e.message, 'error'),
+    })
+  }
+
+  /** 모두 공개인 추억을 함께한 원우만 보게 (사진에 나온 원우가 원치 않을 때 — 되돌릴 수 없다) */
+  async function narrowDown() {
+    const ok = await confirm({
+      title: '함께한 원우만 보게 할까요?',
+      body: ['지금은 모든 원우에게 보여요', '바꾸면 다시 모두에게 공개할 수 없어요'],
+      confirmLabel: '함께한 원우만',
+    })
+    if (!ok) return
+    narrow.mutate(m.id, {
+      onSuccess: () => toast.show('함께한 원우만 볼 수 있게 바꿨어요', 'ok'),
       onError: (e) => toast.show(e.message, 'error'),
     })
   }
@@ -113,10 +130,21 @@ export function MemoryCard({
             </Link>
           )}
           <span className="ml-auto flex shrink-0 gap-0.5">
+            {m.canNarrow && m.visibility === 'PUBLIC' && (
+              <button
+                type="button"
+                onClick={() => void narrowDown()}
+                disabled={narrow.isPending}
+                className="hit inline-flex h-9 items-center gap-1 rounded-lg px-2 text-[13px] font-semibold text-ink-3 hover:bg-surface-2 hover:text-ink"
+              >
+                <Users className="size-4" aria-hidden />
+                함께한 원우만
+              </button>
+            )}
             {m.canDelete && (
               <button
                 type="button"
-                onClick={del}
+                onClick={() => void del()}
                 disabled={remove.isPending}
                 aria-label="추억 지우기"
                 className="hit flex size-9 items-center justify-center rounded-lg text-ink-3 hover:bg-danger-soft hover:text-danger-ink"

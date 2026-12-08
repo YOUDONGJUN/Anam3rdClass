@@ -33,6 +33,10 @@ import com.anam3.push.PushType;
  *   <li>내용(제목·장소·인원·옵션)은 가장 최근 회차를 그대로 — 고치면 다음 주에도 이어진다. 모집 마감도 모임 시간과 같은 간격</li>
  *   <li>그 시간에 연 사람의 다른 3교시가 겹치거나, 열어 둔 3교시가 너무 많으면 그 주는 건너뛰고 연 사람에게 알린다</li>
  *   <li>연 사람이 탈퇴·정지되면 멈춘다. 연 사람·대학원장이 언제든 멈출 수 있다 (이미 열린 회차는 그대로)</li>
+ *   <li>두 회차 연속 모이지 않았으면(무산 · 취소 · 혼자) 멈추고 연 사람에게 알린다 — 아무도 안 오는 3교시가 매주 학교 전체에
+ *       알림을 보내지 않게. 연 사람이 다시 켤 수 있다</li>
+ *   <li>정기를 연 원우가 계속 연 사람이다: 한 회차를 다른 원우에게 넘겨도 다음 회차는 정기를 연 원우로 열린다
+ *       (넘겨받은 원우에게 매주 여는 일까지 맡기지 않는다). 멈추기·다시 켜기도 정기를 연 원우 · 대학원장이 한다</li>
  * </ul>
  */
 @Service
@@ -46,8 +50,12 @@ public class MeetupSeriesService {
     /** 다음 회차는 지금부터 적어도 이만큼 뒤 (서버가 오래 잠들었으면 그다음 주로) */
     private static final Duration MIN_LEAD = Duration.ofHours(2);
 
-    public record SeriesInfo(boolean active, Instant nextAt, boolean canStop) {
+    /** 정기 정보: 켜져 있는지 · 다음 회차 · 멈출 수 있는지 · (멈췄으면) 다시 켤 수 있는지 */
+    public record SeriesInfo(boolean active, Instant nextAt, boolean canStop, boolean canResume) {
     }
+
+    /** 이 회차 수만큼 연속으로 모이지 않으면 멈춘다 */
+    static final int IDLE_ROUNDS = 2;
 
     private final JdbcTemplate jdbc;
     private final MeetupRepository meetups;
@@ -92,29 +100,60 @@ public class MeetupSeriesService {
         if (m.getSeriesId() == null) {
             return null;
         }
-        List<Map<String, Object>> rows = jdbc.queryForList("select active, next_at from meetup_series where id = ?",
-                m.getSeriesId());
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "select active, next_at, host_id from meetup_series where id = ?", m.getSeriesId());
         if (rows.isEmpty()) {
             return null;
         }
         boolean active = Boolean.TRUE.equals(rows.getFirst().get("active"));
         Instant next = instant(rows.getFirst().get("next_at"));
-        boolean manages = m.isHostedBy(viewer.id()) || viewer.isOwner();
-        return new SeriesInfo(active, active ? next : null, active && manages);
+        boolean manages = viewer.isOwner() || viewer.id().equals(((Number) rows.getFirst().get("host_id")).longValue());
+        return new SeriesInfo(active, active ? next : null, active && manages, !active && manages);
     }
 
-    /** 정기 그만 열기: 연 사람 · 대학원장 (이미 열린 회차는 그대로) */
+    /** 정기 그만 열기: 정기를 연 원우 · 대학원장 (이미 열린 회차는 그대로) */
     public SeriesInfo stop(LoginMember viewer, Long meetupId) {
+        Meetup m = managed(viewer, meetupId, "연 사람만 멈출 수 있어요");
+        jdbc.update("update meetup_series set active = false, stopped_at = ? where id = ? and active = true",
+                Timestamp.from(clock.instant()), m.getSeriesId());
+        return info(m, viewer);
+    }
+
+    /**
+     * 정기 다시 켜기: 정기를 연 원우 · 대학원장. 다음 회차는 가장 최근 회차의 요일·시간으로, 지금부터 MIN_LEAD 뒤인 주부터.
+     * 정기를 연 원우가 탈퇴·정지 중이면 켤 수 없다
+     */
+    public SeriesInfo resume(LoginMember viewer, Long meetupId) {
+        Meetup m = managed(viewer, meetupId, "연 사람만 다시 켤 수 있어요");
+        Instant now = clock.instant();
+        long hostId = jdbc.queryForObject("select host_id from meetup_series where id = ?", Long.class,
+                m.getSeriesId());
+        Member host = members.findById(hostId).orElse(null);
+        if (host == null || host.getStatus() != MemberStatus.ACTIVE || host.isSuspendedAt(now)) {
+            throw ApiException.badRequest("HOST_UNAVAILABLE", "지금은 이 정기 3교시를 다시 켤 수 없어요");
+        }
+        List<Meetup> latest = meetups.findLatestInSeries(m.getSeriesId(), PageRequest.of(0, 1));
+        Instant next = (latest.isEmpty() ? m : latest.getFirst()).getMeetAt().plus(WEEK);
+        while (next.isBefore(now.plus(MIN_LEAD))) {
+            next = next.plus(WEEK);
+        }
+        jdbc.update("update meetup_series set active = true, stopped_at = null, next_at = ?, resumed_at = ? where id = ?",
+                Timestamp.from(next), Timestamp.from(now), m.getSeriesId());
+        return info(m, viewer);
+    }
+
+    /** 정기 3교시의 회차를, 정기를 연 원우나 대학원장이 다룰 때 */
+    private Meetup managed(LoginMember viewer, Long meetupId, String forbidden) {
         Meetup m = meetups.findById(meetupId).orElseThrow(() -> ApiException.notFound("3교시를 찾을 수 없어요"));
         if (m.getSeriesId() == null) {
             throw ApiException.badRequest("NOT_SERIES", "매주 여는 3교시가 아니에요");
         }
-        if (!m.isHostedBy(viewer.id()) && !viewer.isOwner()) {
-            throw ApiException.forbidden("연 사람만 멈출 수 있어요");
+        Long hostId = jdbc.queryForObject("select host_id from meetup_series where id = ?", Long.class,
+                m.getSeriesId());
+        if (!viewer.isOwner() && !viewer.id().equals(hostId)) {
+            throw ApiException.forbidden(forbidden);
         }
-        jdbc.update("update meetup_series set active = false, stopped_at = ? where id = ? and active = true",
-                Timestamp.from(clock.instant()), m.getSeriesId());
-        return info(m, viewer);
+        return m;
     }
 
     /** 연 사람이 탈퇴·정지됨: 그 사람의 정기 3교시를 모두 멈춘다 */
@@ -127,14 +166,16 @@ public class MeetupSeriesService {
     public int rollOver() {
         Instant now = clock.instant();
         List<Map<String, Object>> due = jdbc.queryForList(
-                "select id, host_id, next_at from meetup_series where active = true and next_at <= ? order by next_at",
+                "select id, host_id, next_at, resumed_at from meetup_series where active = true and next_at <= ? "
+                        + "order by next_at",
                 Timestamp.from(now.plus(WEEK).minus(OPEN_AFTER)));
         int opened = 0;
         for (Map<String, Object> row : due) {
             long seriesId = ((Number) row.get("id")).longValue();
             Instant nextAt = instant(row.get("next_at"));
             try {
-                if (openNext(seriesId, ((Number) row.get("host_id")).longValue(), nextAt, now)) {
+                Instant resumedAt = row.get("resumed_at") == null ? null : instant(row.get("resumed_at"));
+                if (openNext(seriesId, ((Number) row.get("host_id")).longValue(), nextAt, resumedAt, now)) {
                     opened++;
                 }
             } catch (RuntimeException e) {
@@ -145,19 +186,31 @@ public class MeetupSeriesService {
         return opened;
     }
 
-    private boolean openNext(long seriesId, long hostId, Instant nextAt, Instant now) {
+    /** resumedAt: 다시 켠 때 (그 전 회차는 '연속으로 모이지 않음'에 세지 않는다). 켠 적 없으면 null */
+    private boolean openNext(long seriesId, long hostId, Instant nextAt, Instant resumedAt, Instant now) {
         Member host = members.findWithSchool(hostId).orElse(null);
         if (host == null || host.getStatus() != MemberStatus.ACTIVE || host.isSuspendedAt(now)) {
             stopAllOf(hostId);
             return false;
         }
-        List<Meetup> latest = meetups.findLatestInSeries(seriesId, PageRequest.of(0, 1));
+        List<Meetup> latest = meetups.findLatestInSeries(seriesId, PageRequest.of(0, IDLE_ROUNDS));
         if (latest.isEmpty()) {
             jdbc.update("update meetup_series set active = false, stopped_at = ? where id = ?", Timestamp.from(now),
                     seriesId);
             return false;
         }
         Meetup template = latest.getFirst();
+        // 연속으로 모이지 않았다 (무산 · 취소 · 혼자): 멈추고 연 사람에게 다시 켤지 묻는다 (다시 켠 뒤의 회차만 센다)
+        List<Meetup> counted = latest.stream()
+                .filter(m -> resumedAt == null || m.getCreatedAt().isAfter(resumedAt)).toList();
+        if (counted.size() == IDLE_ROUNDS && counted.stream().noneMatch(m -> m.isGatheredAt(now))) {
+            jdbc.update("update meetup_series set active = false, stopped_at = ? where id = ?", Timestamp.from(now),
+                    seriesId);
+            push.send(List.of(hostId), new PushMessage(PushType.SERIES, template.getTitle(),
+                    IDLE_ROUNDS + "주 연속 모이지 않아 정기 3교시를 멈췄어요 · 다시 열려면 상세에서 '다시 매주 열기'를 눌러 주세요",
+                    "/meetups/" + template.getId(), "series-" + seriesId));
+            return false;
+        }
         // 서버가 오래 잠들었으면 아직 오지 않은 주로
         Instant meetAt = nextAt;
         while (meetAt.isBefore(now.plus(MIN_LEAD))) {

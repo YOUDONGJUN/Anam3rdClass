@@ -57,6 +57,12 @@ public class MemoryController {
         return memories.create(me, id, req);
     }
 
+    /** "함께한 원우만"으로 좁히기 (함께한 원우 누구나) */
+    @PostMapping("/api/memories/{id}/narrow")
+    public MemoryView narrow(@AuthenticationPrincipal LoginMember me, @PathVariable Long id) {
+        return memories.narrow(me, id);
+    }
+
     @DeleteMapping("/api/memories/{id}")
     public ResponseEntity<Void> delete(@AuthenticationPrincipal LoginMember me, @PathVariable Long id) {
         memories.delete(me, id);

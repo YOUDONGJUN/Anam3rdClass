@@ -77,6 +77,22 @@ public interface MeetupRepository extends JpaRepository<Meetup, Long> {
             """)
     List<Meetup> findAllWithHost(@Param("schoolId") Long schoolId, Pageable pageable);
 
+    /** 관리 화면 찾기 (대학원장): 제목·장소에 q 가 든 3교시. q 는 소문자 + 앞뒤 % */
+    @Query("""
+            select m from Meetup m join fetch m.host join fetch m.school
+            where lower(m.title) like :q or lower(m.place) like :q
+            order by m.meetAt desc
+            """)
+    List<Meetup> searchWithHost(@Param("q") String q, Pageable pageable);
+
+    /** 관리 화면 찾기 (교수): 자기 학교 3교시 중 제목·장소에 q 가 든 것 */
+    @Query("""
+            select m from Meetup m join fetch m.host join fetch m.school
+            where m.school.id = :schoolId and (lower(m.title) like :q or lower(m.place) like :q)
+            order by m.meetAt desc
+            """)
+    List<Meetup> searchWithHost(@Param("schoolId") Long schoolId, @Param("q") String q, Pageable pageable);
+
     /**
      * 내가 연, 아직 열려 있는 3교시 id (탈퇴·이용 제한 때 취소한다).
      * 엔티티가 아니라 id만 읽는다 — 먼저 읽어 두면 잠글 때 예전 값이 그대로 남는다
@@ -85,6 +101,14 @@ public interface MeetupRepository extends JpaRepository<Meetup, Long> {
     List<Long> findOpenHostedIds(@Param("hostId") Long hostId, @Param("now") Instant now);
 
     long countBySchoolId(Long schoolId);
+
+    /** 관리 화면 원우 활동: since 뒤로 이 원우가 연 3교시 수 (canceledOnly 면 그중 취소한 것) */
+    @Query("""
+            select count(m) from Meetup m
+            where m.host.id = :hostId and m.createdAt >= :since and (:canceledOnly = false or m.canceled = true)
+            """)
+    long countHostedSince(@Param("hostId") Long hostId, @Param("since") Instant since,
+            @Param("canceledOnly") boolean canceledOnly);
 
     /** 모집 마감이 곧(until 전)인데 아직 최소 인원이 안 모였고, 마감 알림을 안 보낸 3교시 */
     @Query("""

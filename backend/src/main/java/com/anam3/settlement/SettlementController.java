@@ -64,6 +64,14 @@ public class SettlementController {
         return meetupService.detail(me, id);
     }
 
+    /** 저절로 다시 알리기 켜고 끄기 (계산한 사람) */
+    @PutMapping("/api/meetups/{id}/settlement/auto-remind")
+    public MeetupDetail changeAutoRemind(@AuthenticationPrincipal LoginMember me, @PathVariable Long id,
+            @Valid @RequestBody com.anam3.settlement.SettlementDtos.AutoRemindRequest req) {
+        settlementService.changeAutoRemind(me, id, req.on());
+        return meetupService.detail(me, id);
+    }
+
     /** 보냈어요 (내 몫) */
     @PutMapping("/api/meetups/{id}/settlement/sent")
     public MeetupDetail markMine(@AuthenticationPrincipal LoginMember me, @PathVariable Long id,

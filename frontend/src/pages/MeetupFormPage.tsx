@@ -23,8 +23,8 @@ import { OverlapNote } from '../components/OverlapNote'
 import { Button, ErrorState, Field, FormError, Spinner } from '../components/ui'
 import { cardClass, inputClass } from '../components/styles'
 import { useToast } from '../components/toastContext'
-import { addPurposes, CATEGORY, CATEGORY_ORDER, findOverlap, fitPeople, isReachedWith, MAX_AHEAD_DAYS, MAX_CATEGORIES, MAX_PURPOSES, openChatError, optionsSummary, overlapMessage, peopleError, peopleRule, PURPOSE_MAX_LENGTH, PURPOSE_PRESETS, toggleCategory, type JoinedState, type PeopleValues, weeklyLabel } from '../lib/meetup'
-import { confirmLeave, readDraft, useLeaveGuard, writeDraft } from '../lib/leaveGuard'
+import { addPurposes, CATEGORY, CATEGORY_ORDER, chatLinkLocked, findOverlap, fitPeople, isReachedWith, MAX_AHEAD_DAYS, MAX_CATEGORIES, MAX_PURPOSES, openChatError, optionsSummary, overlapMessage, peopleError, peopleRule, PURPOSE_MAX_LENGTH, PURPOSE_PRESETS, toggleCategory, type JoinedState, type PeopleValues, weeklyLabel } from '../lib/meetup'
+import { confirmLeave, readSaved, useLeaveGuard, writeSaved } from '../lib/leaveGuard'
 import { mapSiteOf } from '../lib/map'
 import { mergePlaces } from '../lib/places'
 import { PlacePicker } from '../components/PlacePicker'
@@ -339,17 +339,20 @@ function MeetupForm({
   host,
   draftKey,
   fromHand,
+  chatLocked,
 }: {
   initial: FormValues & { id?: number; leadMinutes?: number; meetAtIso?: string }
   editing: boolean
   /** "오늘 한잔?" 손든 원우 알림에서 열었다 — 열면 손든 다른 원우에게 알린다 */
   fromHand?: boolean
-  /** 새로 열 때 쓰던 내용을 임시저장할 곳 (sessionStorage 키) */
+  /** 새로 열 때 쓰던 내용을 임시저장할 곳 (앱이 닫혀도 남는 임시저장 키) */
   draftKey?: string
   /** 수정할 때: 지금 참여 인원 · 성사 여부 */
   current?: JoinedState
   /** 수정할 때: 개설자 (대학원장이 고쳐도 대상은 개설자 학교·기수 기준) */
   host?: HostTag
+  /** 운영진이 남의 3교시를 고칠 때: 오픈채팅 링크는 볼 수도 바꿀 수도 없다 (has: 연 사람이 넣어 둔 링크가 있다) */
+  chatLocked?: { has: boolean }
 }) {
   const navigate = useNavigate()
   const toast = useToast()
@@ -379,7 +382,7 @@ function MeetupForm({
   const [saved, setSaved] = useState(false)
   useLeaveGuard(dirty && !saved)
   useEffect(() => {
-    if (!editing && draftKey) writeDraft(draftKey, dirty && !saved ? v : null)
+    if (!editing && draftKey) writeSaved(draftKey, dirty && !saved ? v : null)
   }, [editing, draftKey, dirty, saved, v])
   /** 인원 입력은 바꿀 때마다 최소 ≤ 최대가 되게 맞춘다 */
   const setPeople = (patch: Partial<PeopleValues>) => setV((prev) => fitPeople({ ...prev, ...patch }))
@@ -492,7 +495,7 @@ function MeetupForm({
         fromHand: fromHand === true,
       })
       setSaved(true)
-      if (draftKey) writeDraft(draftKey, null)
+      if (draftKey) writeSaved(draftKey, null)
       // 상세에서 "3교시를 열었어요!" 알리기 창(카카오톡 · 링크 복사)이 한 번 뜬다
       navigate(`/meetups/${d.id}`, { replace: true, state: { justCreated: true } })
     } catch (err) {
@@ -678,12 +681,12 @@ function MeetupForm({
                   <p className="text-sm leading-relaxed text-ink-3">이미 성사돼서 최소 인원은 {joined}명까지만 올릴 수 있어요</p>
                 ) : (
                   reachedNow && (
-                    <p className="text-sm leading-relaxed text-ink-3">저장하면 바로 성사 · 참여자끼리 실명·단톡방 공개</p>
+                    <p className="text-sm leading-relaxed text-ink-3">저장하면 바로 성사 · 참여자끼리 실명 공개</p>
                   )
                 )
               ) : (
                 v.noMinimum && (
-                  <p className="text-sm leading-relaxed text-ink-3">열자마자 확정 · 참여자끼리 바로 실명·단톡방 공개</p>
+                  <p className="text-sm leading-relaxed text-ink-3">열자마자 확정 · 참여자끼리 바로 실명 공개</p>
                 )
               )}
             </div>
@@ -784,7 +787,7 @@ function MeetupForm({
                     checked={v.feePrepaid}
                     onChange={(on) => set('feePrepaid', on)}
                     label="선입금"
-                    sub="참여할 때 미리 보내요 · 계좌는 단톡방에서"
+                    sub="참여할 때 미리 보내요 · 계좌는 톡방에 올려 주세요"
                   />
                 </>
               )}
@@ -812,25 +815,37 @@ function MeetupForm({
             </Field>
 
             <div data-field="openChat">
-              <Field
-                label="카카오톡 오픈채팅 링크"
-                optional
-                hint="성사되면 참여자에게만 보여요 · 나중에 넣어도 돼요"
-                error={errorField === 'openChat' ? error : null}
-              >
-                {({ id, describedBy }) => (
-                  <input
-                    id={id}
-                    type="url"
-                    inputMode="url"
-                    aria-describedby={describedBy}
-                    className={inputClass}
-                    placeholder="https://open.kakao.com/o/…"
-                    value={v.openChatUrl}
-                    onChange={(e) => set('openChatUrl', e.target.value.trim())}
-                  />
-                )}
-              </Field>
+              {chatLocked ? (
+                // 링크는 성사된 참여자에게만 보인다 — 운영진이 고쳐도 서버가 원래 링크를 그대로 둔다
+                <div className="flex flex-col gap-2">
+                  <p className="text-[15px] font-semibold text-ink">카카오톡 오픈채팅 링크</p>
+                  <p className="rounded-xl bg-surface-2 px-4 py-3 text-sm leading-relaxed text-ink-2">
+                    {chatLocked.has
+                      ? '연 사람이 넣은 링크가 있어요. 성사된 참여자에게만 보여서 운영진은 보거나 바꿀 수 없어요. 그대로 둬요.'
+                      : '오픈채팅 링크는 연 사람만 넣을 수 있어요.'}
+                  </p>
+                </div>
+              ) : (
+                <Field
+                  label="카카오톡 오픈채팅 링크"
+                  optional
+                  hint="성사되면 참여자에게만 보여요 · 나중에 넣어도 돼요"
+                  error={errorField === 'openChat' ? error : null}
+                >
+                  {({ id, describedBy }) => (
+                    <input
+                      id={id}
+                      type="url"
+                      inputMode="url"
+                      aria-describedby={describedBy}
+                      className={inputClass}
+                      placeholder="https://open.kakao.com/o/…"
+                      value={v.openChatUrl}
+                      onChange={(e) => set('openChatUrl', e.target.value.trim())}
+                    />
+                  )}
+                </Field>
+              )}
             </div>
           </div>
         </>
@@ -987,11 +1002,23 @@ export function MeetupCreatePage() {
   return <NewMeetupPage audience={params.get('audience') === 'ALL' ? 'ALL' : 'SCHOOL'} />
 }
 
-const DRAFT_KEY = 'anam3.meetupDraft'
+const DRAFT_KEY = 'meetupDraft'
+/** 쓰던 3교시를 남겨 두는 시간 (하루가 지나면 버린다) */
+const DRAFT_TTL_MS = 24 * 60 * 60_000
+
+/** 남겨 둔 3교시 불러오기: 모임 시간이 그새 지났으면 시간만 새로 고른다 */
+function loadDraft(audience: MeetupAudience): FormValues | null {
+  const draft = readSaved<FormValues>(DRAFT_KEY, DRAFT_TTL_MS)
+  if (!draft) return null
+  const at = fromKstInputValue(draft.meetAt)
+  if (at && at.getTime() > Date.now()) return draft
+  const fresh = defaults(audience)
+  return { ...draft, meetAt: fresh.meetAt, deadline: fresh.deadline }
+}
 
 function NewMeetupPage({ audience, fromHand = false }: { audience: MeetupAudience; fromHand?: boolean }) {
   const [fresh, setFresh] = useState(0)
-  const [draft] = useState(() => (fromHand ? null : readDraft<FormValues>(DRAFT_KEY)))
+  const [draft] = useState(() => (fromHand ? null : loadDraft(audience)))
   const restored = draft !== null && fresh === 0
   // 손들기에서 열면 "오늘 한잔?"으로 시작 (오늘 가장 가까운 시간)
   const [initial, setInitial] = useState(() => draft ?? { ...defaults(audience), ...(fromHand ? { title: '오늘 한잔?' } : {}) })
@@ -1008,7 +1035,7 @@ function NewMeetupPage({ audience, fromHand = false }: { audience: MeetupAudienc
             type="button"
             className="hit font-semibold text-accent-ink underline underline-offset-2"
             onClick={() => {
-              writeDraft(DRAFT_KEY, null)
+              writeSaved(DRAFT_KEY, null)
               setInitial(defaults(audience))
               setFresh((n) => n + 1)
             }}
@@ -1044,6 +1071,7 @@ function CopyMeetupPage({ from }: { from: number }) {
 export function MeetupEditPage() {
   const id = Number(useParams().id)
   const { data, isPending, error, refetch } = useMeetup(id)
+  const { member } = useAuth()
   if (isPending) return <Spinner />
   // 처음 불러오기가 실패했을 때만 (고치는 중 다시 불러오기가 한 번 실패해도 쓰던 내용은 그대로 둔다)
   if (!data) return <ErrorState message={error?.message ?? '불러오지 못했어요'} onRetry={() => refetch()} />
@@ -1056,6 +1084,7 @@ export function MeetupEditPage() {
         editing
         current={{ joined: data.participantCount, reached: isReachedWith(data.minPeople, data.participantCount) }}
         host={{ schoolName: data.school.shortName, cohortLabel: data.host.cohortLabel }}
+        chatLocked={chatLinkLocked(data, member?.role === 'OWNER') ? { has: data.hasOpenChat } : undefined}
       />
     </div>
   )

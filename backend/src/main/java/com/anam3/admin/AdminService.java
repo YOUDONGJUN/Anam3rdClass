@@ -1,6 +1,7 @@
 package com.anam3.admin;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -52,11 +53,27 @@ public class AdminService {
     private final AccountService accountService;
     private final AdminActionLog actionLog;
     private final SanctionService sanctionService;
+    private final com.anam3.meetup.ParticipationRepository participations;
+    private final com.anam3.meetup.MeetupKickRepository kicks;
+    private final com.anam3.meetup.MeetupLeaveRepository leaves;
+    private final com.anam3.feedback.NoShowMarkRepository noShowMarks;
     private final Clock clock;
+
+    /** 원우 활동을 세는 기간 */
+    static final int ACTIVITY_DAYS = 90;
+    /** 성사 뒤 나간 기록은 30일만 둔다 (MeetupService.LEAVE_WINDOW) */
+    static final int LEAVE_DAYS = 30;
 
     public AdminService(MemberRepository members, MeetupRepository meetups, NoticeRepository notices,
             SchoolService schoolService, ReportService reportService, AccountService accountService,
-            AdminActionLog actionLog, SanctionService sanctionService, Clock clock) {
+            AdminActionLog actionLog, SanctionService sanctionService,
+            com.anam3.meetup.ParticipationRepository participations, com.anam3.meetup.MeetupKickRepository kicks,
+            com.anam3.meetup.MeetupLeaveRepository leaves, com.anam3.feedback.NoShowMarkRepository noShowMarks,
+            Clock clock) {
+        this.participations = participations;
+        this.kicks = kicks;
+        this.leaves = leaves;
+        this.noShowMarks = noShowMarks;
         this.members = members;
         this.meetups = meetups;
         this.notices = notices;
@@ -136,6 +153,22 @@ public class AdminService {
             throw ApiException.forbidden("우리 학교 원우만 볼 수 있어요");
         }
         return sanctionService.history(memberId);
+    }
+
+    /** 한 원우의 최근 활동 (신고를 판단할 근거). 볼 수 있는 사람은 제재 기록과 같다 */
+    @Transactional(readOnly = true)
+    public AdminDtos.MemberActivityView activity(LoginMember viewer, Long memberId) {
+        Member member = load(memberId);
+        if (!viewer.isOwner() && !member.isSameSchool(viewer.schoolId())) {
+            throw ApiException.forbidden("우리 학교 원우만 볼 수 있어요");
+        }
+        Instant now = clock.instant();
+        Instant since = now.minus(java.time.Duration.ofDays(ACTIVITY_DAYS));
+        return new AdminDtos.MemberActivityView(ACTIVITY_DAYS, meetups.countHostedSince(memberId, since, false),
+                meetups.countHostedSince(memberId, since, true), participations.countJoinedSince(memberId, since),
+                kicks.countSince(memberId, since), participations.countNoShowsSince(memberId, since),
+                noShowMarks.countMarkedMeetups(memberId, since), LEAVE_DAYS,
+                leaves.countSince(memberId, now.minus(java.time.Duration.ofDays(LEAVE_DAYS))));
     }
 
     /** 잘못 준 경고 취소: 단계에서 빠지고, 이 경고로 걸린 정지는 풀린다 */

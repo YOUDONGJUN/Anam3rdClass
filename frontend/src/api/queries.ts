@@ -8,6 +8,8 @@ import type {
   DbBackupList,
   HandStatus,
   MeetupQuestions,
+  MeetupAlertFilter,
+  MeetupAlertFilterView,
   AdminAction,
   AdminMember,
   AdminStats,
@@ -62,6 +64,7 @@ import { uploadPhotos } from './uploads'
 export const keys = {
   meetups: (scope: 'upcoming' | 'past', board: Board, limit = PAST_PAGE) => ['meetups', scope, board, limit] as const,
   myWaits: ['my-waits'] as const,
+  meetupAlertFilter: ['meetup-alert-filter'] as const,
   meetup: (id: number) => ['meetup', id] as const,
   myMeetups: ['my-meetups'] as const,
   notices: ['notices'] as const,
@@ -605,6 +608,24 @@ export function useAgreeTerms() {
 export function usePushSettings() {
   return useMutation({
     mutationFn: (off: PushType[]) => api<Member>('/api/me/push/settings', { method: 'PUT', body: { off } }),
+  })
+}
+
+/** 원하는 3교시만 알림: 고른 요일 · 시간대 · 지역과 지역 고르기 칸 */
+export function useMeetupAlertFilter(enabled: boolean) {
+  return useQuery({
+    queryKey: keys.meetupAlertFilter,
+    queryFn: () => api<MeetupAlertFilterView>('/api/me/push/meetup-filter'),
+    enabled,
+  })
+}
+
+export function useSaveMeetupAlertFilter() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (filter: MeetupAlertFilter) =>
+      api<MeetupAlertFilterView>('/api/me/push/meetup-filter', { method: 'PUT', body: filter }),
+    onSuccess: (view) => qc.setQueryData(keys.meetupAlertFilter, view),
   })
 }
 

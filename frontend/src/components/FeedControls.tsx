@@ -216,7 +216,7 @@ function SortOptions({ value, onChange }: { value: FeedSort; onChange: (s: FeedS
   )
 }
 
-function SheetSection({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
+export function SheetSection({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
   return (
     <fieldset className="flex flex-col gap-2.5 border-b border-line pb-5 last:border-b-0 last:pb-0">
       <legend className="mb-2.5 text-[15px] font-bold text-ink">{title}</legend>

@@ -42,12 +42,13 @@ public class PushService {
     private final WebPushSender webSender;
     private final PushDispatcher dispatcher;
     private final NotificationService notifications;
+    private final MeetupAlertFilterRepository alertFilters;
     private final TransactionTemplate newTx;
     private final Clock clock;
 
     public PushService(PushDeviceRepository devices, MemberRepository members, PushSender sender,
             IosPushSender iosSender, WebPushSender webSender, PushDispatcher dispatcher, NotificationService notifications,
-            PlatformTransactionManager transactionManager, Clock clock) {
+            MeetupAlertFilterRepository alertFilters, PlatformTransactionManager transactionManager, Clock clock) {
         this.devices = devices;
         this.members = members;
         this.sender = sender;
@@ -55,6 +56,7 @@ public class PushService {
         this.webSender = webSender;
         this.dispatcher = dispatcher;
         this.notifications = notifications;
+        this.alertFilters = alertFilters;
         this.newTx = new TransactionTemplate(transactionManager);
         this.newTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.clock = clock;
@@ -124,11 +126,12 @@ public class PushService {
         return MemberResponse.from(member);
     }
 
-    /** 탈퇴: 이 사람의 기기와 알림함을 모두 지운다 */
+    /** 탈퇴: 이 사람의 기기와 알림함, 원하는 3교시만 알림 거르기를 모두 지운다 */
     @Transactional
     public void forget(Long memberId) {
         devices.deleteAllOfMember(memberId);
         notifications.forget(memberId);
+        alertFilters.deleteById(memberId);
     }
 
     /**

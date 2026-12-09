@@ -69,13 +69,16 @@ public class PushNotifier {
     private final SettlementShareRepository settlementShares;
     private final MemberBlockRepository blocks;
     private final MemberRepository members;
+    private final MeetupAlertFilterService alertFilters;
     private final Clock clock;
     private final RateLimiter announcementsPerHost;
 
     public PushNotifier(PushService push, ParticipationRepository participations, MeetupRepository meetups,
             NoticeRepository notices, SettlementRepository settlements, SettlementShareRepository settlementShares,
-            MemberBlockRepository blocks, MemberRepository members, Clock clock, RateLimits limits) {
+            MemberBlockRepository blocks, MemberRepository members, MeetupAlertFilterService alertFilters, Clock clock,
+            RateLimits limits) {
         this.members = members;
+        this.alertFilters = alertFilters;
         this.push = push;
         this.participations = participations;
         this.meetups = meetups;
@@ -273,7 +276,14 @@ public class PushNotifier {
     private void federationOpened(Meetup meetup, Set<Long> except) {
         push.broadcast(null, new PushMessage(PushType.FEDERATION, "새 연합 3교시",
                 meetup.getSchool().getShortName() + " · " + meetup.getTitle() + " · " + WHEN.format(meetup.getMeetAt()),
-                path(meetup), "meetup-" + meetup.getId()), except);
+                path(meetup), "meetup-" + meetup.getId()), filtered(meetup, except));
+    }
+
+    /** 원하는 3교시만 알림: 요일 · 시간대 · 지역이 맞지 않는 원우도 뺀다 (함께했던 원우 알림은 거르지 않는다) */
+    private Set<Long> filtered(Meetup meetup, Set<Long> except) {
+        Set<Long> out = new HashSet<>(except);
+        out.addAll(alertFilters.rejecting(meetup));
+        return out;
     }
 
     /**
@@ -290,10 +300,11 @@ public class PushNotifier {
                 meetup.getTitle() + " · " + WHEN.format(meetup.getMeetAt()) + " · " + meetup.getPlace(), path(meetup),
                 "meetup-" + meetup.getId());
         Long schoolId = meetup.getSchool().getId();
+        Set<Long> skip = filtered(meetup, except);
         if (cohort == null) {
-            push.broadcast(schoolId, message, except);
+            push.broadcast(schoolId, message, skip);
         } else {
-            push.broadcastCohort(schoolId, cohort, message, except);
+            push.broadcastCohort(schoolId, cohort, message, skip);
         }
     }
 

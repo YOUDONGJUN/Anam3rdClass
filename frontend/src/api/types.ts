@@ -100,6 +100,24 @@ export type PushType =
   /** 참여 전 질문 · 답 */
   | 'QUESTION'
 
+/** 모이는 요일 (새벽 0~6시는 전날 밤으로 친다) */
+export type AlertDay = 'MONDAY' | 'TUESDAY' | 'WEDNESDAY' | 'THURSDAY' | 'FRIDAY' | 'SATURDAY' | 'SUNDAY'
+/** 모이는 시간대: 낮 6~17시 · 저녁 17~21시 · 밤 21~6시 */
+export type AlertTime = 'DAY' | 'EVENING' | 'NIGHT'
+
+/** 원우의 새 3교시 알림(우리 학교 · 연합) 거르기. 빈 칸은 모두 받음. 지역을 모르는 3교시는 지역을 골랐어도 받는다 */
+export interface MeetupAlertFilter {
+  days: AlertDay[]
+  times: AlertTime[]
+  /** 시·구 (서울 성북구) */
+  regions: string[]
+}
+
+export interface MeetupAlertFilterView extends MeetupAlertFilter {
+  /** 이 학교 원우가 볼 수 있는 3교시가 열렸던 지역, 많은 순 */
+  regionOptions: Array<{ region: string; count: number }>
+}
+
 /** 톡방 지도 링크 카드 */
 export interface ChatLinkPreview {
   url: string

@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { NavLink, Outlet, useLocation, Link } from 'react-router'
-import { Bell, CircleUser, Images, LoaderCircle, LogOut, WifiOff, Megaphone, Plus, ShieldCheck, Ticket, TrainFront, Trophy, type LucideIcon } from 'lucide-react'
+import { Bell, CircleUser, Images, LoaderCircle, LogOut, WifiOff, Megaphone, Plus, ShieldCheck, Store, Ticket, TrainFront, Trophy, type LucideIcon } from 'lucide-react'
 import { useAdminStats, useChatRooms, useMySettlements, useSanctionNotice, useUnreadNotifications } from '../api/queries'
 import { useAuth } from '../auth/AuthContext'
 import { useToast } from './toastContext'
@@ -105,13 +105,14 @@ export function AppShell() {
     badgeLabel: unreadChats > 0 ? '안 읽은 톡·보낼 정산' : '보낼 정산',
   }
   const memories: NavItem = { to: '/memories', label: '추억', Icon: Images }
+  const places: NavItem = { to: '/places', label: '가게', Icon: Store }
   const alerts: NavItem = { to: '/notifications', label: '알림', Icon: Bell, badge: unread, badgeLabel: '새 알림' }
   const notices: NavItem = { to: '/notices', label: '공지', Icon: Megaphone }
   const ranking: NavItem = { to: '/ranking', label: '랭킹', Icon: Trophy }
   const me: NavItem = { to: '/me', label: '내 정보', Icon: CircleUser }
   const admin: NavItem = { to: '/admin', label: '관리', Icon: ShieldCheck, badge: openReports }
   /** 데스크톱 왼쪽 레일: 관리까지 다 */
-  const railItems: NavItem[] = [feed, mine, memories, alerts, notices, ranking, me]
+  const railItems: NavItem[] = [feed, mine, memories, places, alerts, notices, ranking, me]
   if (staff) railItems.push(admin)
   // 관리 화면은 표·카드가 많아 더 넓게
   const wide = pathname.startsWith('/admin')

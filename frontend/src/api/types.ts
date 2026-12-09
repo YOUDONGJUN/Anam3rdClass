@@ -569,6 +569,30 @@ export interface PlaceSuggestion {
   name: string
   location: GeoPoint | null
   region: string | null
+  /** 단골로 넣을 때 남긴 지도 링크 */
+  url?: string | null
+  /** 내 단골 (칩에 ★) */
+  favorite?: boolean
+}
+
+/** 가게 모음의 가게 하나 */
+export interface PlaceItem {
+  name: string
+  location: GeoPoint | null
+  region: string | null
+  placeUrl: string | null
+  /** 우리 학교에서 실제로 모인 횟수 (1년) */
+  meetups: number
+  lastMetAt: string | null
+  /** 후기 중 "좋았어요" 비율 (후기가 5개보다 적으면 null) */
+  goodPercent: number | null
+  favorite: boolean
+}
+
+/** 가게 모음: 자주 간 곳 (많은 순) · 내 단골 (최근에 넣은 것부터) */
+export interface PlaceCollection {
+  places: PlaceItem[]
+  favorites: PlaceItem[]
 }
 
 /** 장소 칸에 붙인 지도 링크: 어느 지도인지, 알아낸 가게 이름 (네이버지도는 알려 주지 않아 null) */

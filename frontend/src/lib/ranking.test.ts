@@ -3,7 +3,7 @@ import { buildIcs, foldIcsLine, googleCalendarUrl, icsText, icsTime } from './ca
 import { MAP_PROVIDERS } from './map'
 import { optionsSummary, seatsToAdd } from './meetup'
 import { canEditOwnName, cohortLocked, profileEditRule, profileLockedUntil } from './person'
-import { mergePlaces } from './places'
+import { mergePlaces, placeKey } from './places'
 import { crownLabel, rankingValue, schoolRate } from './ranking'
 
 describe('랭킹 표시', () => {
@@ -83,6 +83,12 @@ describe('장소 추천', () => {
   it('많이 쓴 장소의 위치·지역은 그대로 가져온다', () => {
     const located = { name: '참살이 치킨', location: { lat: 37.5868, lng: 127.0297 }, region: '서울 성북구' }
     expect(mergePlaces([located], ['참살이 치킨'])).toEqual([located])
+  })
+
+  it('단골(★)을 맨 앞에 두면 같은 이름의 많이 쓴 장소보다 먼저 남는다 (지도 링크도 같이)', () => {
+    const favorite = { name: '참살이 치킨', location: null, region: null, url: 'https://place.map.kakao.com/1', favorite: true }
+    expect(mergePlaces([favorite, named('참살이  치킨'), named('개운사길')], [])).toEqual([favorite, named('개운사길')])
+    expect(placeKey('  Pub   A ')).toBe('pub a')
   })
 })
 

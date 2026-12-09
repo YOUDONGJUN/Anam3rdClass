@@ -46,6 +46,7 @@ public class AccountService {
     private final SchoolService schoolService;
     private final MemoryService memories;
     private final com.anam3.settlement.SettlementService settlements;
+    private final com.anam3.place.PlaceCollectionService places;
     private final ChatService chat;
     private final JwtService jwt;
     private final AppleClient apple;
@@ -57,8 +58,10 @@ public class AccountService {
     public AccountService(MemberRepository members, MeetupRepository meetups, ParticipationRepository participations,
             MemberBlockRepository blocks, PushService push, PushNotifier notifier, MeetupWaitRepository waits,
             SchoolService schoolService, MemoryService memories, com.anam3.settlement.SettlementService settlements,
-            ChatService chat, JwtService jwt, AppleClient apple, Clock clock) {
+            ChatService chat, JwtService jwt, AppleClient apple, com.anam3.place.PlaceCollectionService places,
+            Clock clock) {
         this.settlements = settlements;
+        this.places = places;
         this.chat = chat;
         this.apple = apple;
         this.jwt = jwt;
@@ -200,6 +203,7 @@ public class AccountService {
         blocks.deleteAllOf(member.getId());
         memories.forgetMember(member.getId()); // 올린 추억 사진도 지운다 (얼굴이 나온 사진이라)
         push.forget(member.getId()); // 이 사람 폰으로 더는 알림을 보내지 않는다
+        places.forget(member.getId()); // 단골 가게
         String appleRefreshToken = member.getAppleRefreshToken();
         member.withdraw(now);
         if (appleRefreshToken != null) {

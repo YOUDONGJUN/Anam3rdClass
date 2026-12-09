@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
-import { useNavigate, useParams, useSearchParams } from 'react-router'
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import {
   Check,
   ChevronDown,
@@ -11,12 +11,13 @@ import {
   Plus,
   School,
   SlidersHorizontal,
+  Store,
   X,
   type LucideIcon,
 } from 'lucide-react'
 import { ApiError } from '../api/client'
-import { useCreateMeetup, useMeetup, useMyMeetups, usePopularPlaces, useUpdateMeetup } from '../api/queries'
-import type { GeoPoint, MeetupAudience, MeetupCategory, MeetupDetail } from '../api/types'
+import { useCreateMeetup, useMeetup, useMyMeetups, usePlaceCollection, usePopularPlaces, useUpdateMeetup } from '../api/queries'
+import type { GeoPoint, MeetupAudience, MeetupCategory, MeetupDetail, PlaceSuggestion } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
 import { LineGauge } from '../components/LineGauge'
 import { OverlapNote } from '../components/OverlapNote'
@@ -26,7 +27,9 @@ import { useToast } from '../components/toastContext'
 import { addPurposes, CATEGORY, CATEGORY_ORDER, chatLinkLocked, findOverlap, fitPeople, isReachedWith, MAX_AHEAD_DAYS, MAX_CATEGORIES, MAX_PURPOSES, openChatError, optionsSummary, overlapMessage, peopleError, peopleRule, PURPOSE_MAX_LENGTH, PURPOSE_PRESETS, toggleCategory, type JoinedState, type PeopleValues, weeklyLabel } from '../lib/meetup'
 import { confirmLeave, readSaved, useLeaveGuard, writeSaved } from '../lib/leaveGuard'
 import { mapSiteOf } from '../lib/map'
-import { mergePlaces } from '../lib/places'
+import { mergePlaces, type PlaceValue } from '../lib/places'
+import { PlaceCollectionSheet } from '../components/PlaceCollectionSheet'
+import type { PlacePickState } from './PlacesPage'
 import { PlacePicker } from '../components/PlacePicker'
 import { placePresets } from '../lib/schools'
 import { ceilTo10Minutes, formatDateTime, formatLeadTime, fromKstInputValue, kstAt, toKstInputValue } from '../lib/time'
@@ -357,10 +360,19 @@ function MeetupForm({
   const navigate = useNavigate()
   const toast = useToast()
   const { member } = useAuth()
-  // 장소 추천: 우리 학교에서 많이 쓴 곳 먼저, 남는 자리는 학교 근처 기본 장소
+  // 장소 추천: 내 단골(★) 먼저, 다음 우리 학교에서 많이 쓴 곳, 남는 자리는 학교 근처 기본 장소
   const popular = usePopularPlaces()
+  const collection = usePlaceCollection()
+  const favorites: PlaceSuggestion[] = (collection.data?.favorites ?? []).map((f) => ({
+    name: f.name,
+    location: f.location,
+    region: f.region,
+    url: f.placeUrl,
+    favorite: true,
+  }))
   const presetPlaces = placePresets(member?.school.code)
-  const places = mergePlaces(popular.data ?? [], presetPlaces)
+  const places = mergePlaces([...favorites, ...(popular.data ?? [])], presetPlaces)
+  const [pickingPlace, setPickingPlace] = useState(false)
   // 열 때는 꼭 정할 것만 보이고 나머지(인원·대상·참여 방식·선택 항목)는 접어 둔다. 고칠 때는 다 펼친다
   const [showOptions, setShowOptions] = useState(editing || initial.description !== '' || initial.openChatUrl !== '')
   const audienceOf: HostTag | null =
@@ -604,6 +616,28 @@ function MeetupForm({
             />
           )}
         </Field>
+        <button
+          type="button"
+          onClick={() => setPickingPlace(true)}
+          className="hit mt-2.5 inline-flex items-center gap-1.5 text-sm font-semibold text-accent-ink underline underline-offset-2"
+        >
+          <Store className="size-4" aria-hidden />
+          가게 모음에서 고르기
+        </button>
+        {pickingPlace && (
+          <PlaceCollectionSheet
+            onPick={(next) =>
+              setV((prev) => ({
+                ...prev,
+                place: next.place,
+                location: next.location,
+                region: next.region,
+                placeUrl: next.url ?? null,
+              }))
+            }
+            onClose={() => setPickingPlace(false)}
+          />
+        )}
       </div>
 
       {!showOptions && (
@@ -1020,8 +1054,12 @@ function NewMeetupPage({ audience, fromHand = false }: { audience: MeetupAudienc
   const [fresh, setFresh] = useState(0)
   const [draft] = useState(() => (fromHand ? null : loadDraft(audience)))
   const restored = draft !== null && fresh === 0
+  // 가게 모음의 [여기서 열기]: 장소 칸을 그 가게로 채운다
+  const picked = (useLocation().state as PlacePickState | null)?.place ?? null
   // 손들기에서 열면 "오늘 한잔?"으로 시작 (오늘 가장 가까운 시간)
-  const [initial, setInitial] = useState(() => draft ?? { ...defaults(audience), ...(fromHand ? { title: '오늘 한잔?' } : {}) })
+  const [initial, setInitial] = useState(() =>
+    withPlace(draft ?? { ...defaults(audience), ...(fromHand ? { title: '오늘 한잔?' } : {}) }, picked),
+  )
   return (
     <div className="max-w-2xl">
       <Header
@@ -1053,6 +1091,11 @@ function NewMeetupPage({ audience, fromHand = false }: { audience: MeetupAudienc
       />
     </div>
   )
+}
+
+/** 장소 칸을 고른 가게로 */
+function withPlace(v: FormValues, p: PlaceValue | null): FormValues {
+  return p ? { ...v, place: p.place, location: p.location, region: p.region, placeUrl: p.url ?? null } : v
 }
 
 /** 지난 3교시 다시 열기 (/meetups/new?from=12). 못 불러오면 빈 양식으로 */

@@ -13,7 +13,9 @@ export interface PlaceValue {
   url?: string | null
 }
 
-const keyOf = (name: string) => name.trim().toLowerCase().replace(/\s+/g, ' ')
+/** 앞뒤 공백 · 띄어쓰기 · 대소문자만 다른 이름은 같은 가게 (서버의 PlaceFavorite.keyOf 와 같다) */
+export const placeKey = (name: string) => name.trim().toLowerCase().replace(/\s+/g, ' ')
+const keyOf = placeKey
 
 /** 많이 쓴 장소(서버 순서) 다음 기본 장소. 앞뒤 공백·대소문자만 다른 것은 하나로, limit 개까지 */
 export function mergePlaces(

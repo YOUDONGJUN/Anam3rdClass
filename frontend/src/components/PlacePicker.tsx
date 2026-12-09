@@ -1,5 +1,5 @@
 import { useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react'
-import { ArrowUpRight, Check, Link2, LoaderCircle, MapPin, Search, X } from 'lucide-react'
+import { ArrowUpRight, Check, Link2, LoaderCircle, MapPin, Search, Star, X } from 'lucide-react'
 import { usePlaceLink, usePlaceSearch } from '../api/queries'
 import type { PlaceHit, PlaceSuggestion } from '../api/types'
 import { useDebounced } from '../lib/hooks'
@@ -30,7 +30,7 @@ export function PlacePicker({
 }: {
   value: PlaceValue
   onChange: (next: PlaceValue) => void
-  /** 칸 아래 추천 칩 (많이 쓴 장소 · 학교 근처 기본 장소) */
+  /** 칸 아래 추천 칩 (내 단골 ★ · 많이 쓴 장소 · 학교 근처 기본 장소) */
   suggestions?: readonly PlaceSuggestion[]
   id?: string
   describedBy?: string
@@ -72,7 +72,9 @@ export function PlacePicker({
   }
 
   function pick(hit: PlaceHit | PlaceSuggestion) {
-    onChange({ place: hit.name.slice(0, maxLength), location: hit.location, region: hit.region, url })
+    // 단골은 남겨 둔 지도 링크도 같이
+    const saved = withLink && 'url' in hit && hit.url ? hit.url : null
+    onChange({ place: hit.name.slice(0, maxLength), location: hit.location, region: hit.region, url: saved ?? url })
     setOpen(false)
   }
 
@@ -290,7 +292,11 @@ export function PlacePicker({
                   active ? 'border-board bg-board text-on-board' : 'border-line-strong bg-surface text-ink-2 hover:border-ink-3 hover:text-ink'
                 }`}
               >
-                {s.location && <MapPin className="size-3.5 shrink-0 opacity-70" aria-hidden />}
+                {s.favorite ? (
+                  <Star className="size-3.5 shrink-0" fill="currentColor" aria-label="단골" />
+                ) : (
+                  s.location && <MapPin className="size-3.5 shrink-0 opacity-70" aria-hidden />
+                )}
                 {s.name}
               </button>
             )

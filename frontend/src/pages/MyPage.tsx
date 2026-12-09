@@ -15,6 +15,7 @@ import {
   MonitorSmartphone,
   Pencil,
   ShieldCheck,
+  Store,
   Trophy,
   UserX,
   Users,
@@ -22,6 +23,7 @@ import {
 } from 'lucide-react'
 import {
   useAdminStats,
+  usePlaceCollection,
   useAuthConfig,
   useBlocks,
   useChangePassword,
@@ -557,6 +559,29 @@ function RequestToItem({ member }: { member: Member }) {
 }
 
 /** 대학원장·교수: 관리 화면 바로가기 + 처리할 일 */
+/** 가게 모음으로: 내 단골 수 · 우리 학교가 자주 간 곳 */
+function PlacesShortcut() {
+  const { data } = usePlaceCollection()
+  const favorites = data?.favorites.length ?? 0
+  return (
+    <Link
+      to="/places"
+      className={`${cardClass} flex items-center gap-4 px-5 py-4 transition-colors hover:bg-surface-2`}
+    >
+      <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-surface-2 text-ink-2">
+        <Store className="size-5" aria-hidden />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-bold text-ink">가게 모음</span>
+        <span className="block text-sm text-ink-3">
+          {favorites > 0 ? `내 단골 ${favorites}곳 · ` : ''}우리 학교 원우들이 자주 간 곳
+        </span>
+      </span>
+      <ChevronRight className="size-5 shrink-0 text-ink-3" aria-hidden />
+    </Link>
+  )
+}
+
 function StaffShortcut() {
   const stats = useAdminStats()
   const open = stats.data?.openReports ?? 0
@@ -729,6 +754,8 @@ export function MyPage() {
       )}
 
       <RankingCard member={member} />
+
+      <PlacesShortcut />
 
       <PayLinksCard member={member} />
 

@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { ArrowUpRight, MapPin, Pencil } from 'lucide-react'
-import type { MeetupDetail } from '../api/types'
+import type { GeoPoint, MeetupDetail } from '../api/types'
 import { MAP_PROVIDERS, MAP_SITE, mapSiteOf, placeLabel } from '../lib/map'
 import { formatDateTime } from '../lib/time'
 import { BottomSheet } from './BottomSheet'
+import { FavoriteButton } from './FavoriteButton'
 import { buttonClass } from './styles'
 
 /**
@@ -59,6 +60,9 @@ export function PlaceCard({ m, now }: { m: MeetupDetail; now: Date }) {
           </Link>
         )}
       </div>
+      {!legacy && (
+        <FavoriteButton place={{ name: m.place, location: m.location ?? null, region: m.region ?? null, placeUrl: url }} />
+      )}
       {url ? (
         <a href={url} target="_blank" rel="noreferrer" className={buttonClass('secondary', 'sm', 'shrink-0 gap-0.5')}>
           지도 보기
@@ -75,21 +79,31 @@ export function PlaceCard({ m, now }: { m: MeetupDetail; now: Date }) {
           <ArrowUpRight className="size-4 text-ink-3" aria-hidden />
         </button>
       )}
-      {picking && <MapPickSheet m={m} onClose={() => setPicking(false)} />}
+      {picking && <MapPickSheet place={m.place} location={m.location ?? null} onClose={() => setPicking(false)} />}
     </div>
   )
 }
 
-/** 지도 링크가 없을 때: 어느 지도로 볼지 고른다 */
-function MapPickSheet({ m, onClose }: { m: MeetupDetail; onClose: () => void }) {
+/** 지도 링크가 없을 때: 어느 지도로 볼지 고른다 (가게 모음도 쓴다) */
+export function MapPickSheet({
+  place,
+  location,
+  note = '연 사람이 지도 링크를 붙이면 고르지 않고 바로 열려요',
+  onClose,
+}: {
+  place: string
+  location: GeoPoint | null
+  note?: string
+  onClose: () => void
+}) {
   return (
-    <BottomSheet title={placeLabel(m.place)} onClose={onClose}>
+    <BottomSheet title={placeLabel(place)} onClose={onClose}>
       <p className="text-[14.5px] text-ink-3">어느 지도로 볼까요?</p>
       <div className="mt-4 flex flex-col gap-2.5">
         {MAP_PROVIDERS.map((p) => (
           <a
             key={p.label}
-            href={p.url(m.place, m.location)}
+            href={p.url(place, location)}
             target="_blank"
             rel="noreferrer"
             onClick={onClose}
@@ -102,7 +116,7 @@ function MapPickSheet({ m, onClose }: { m: MeetupDetail; onClose: () => void }) 
           </a>
         ))}
       </div>
-      <p className="mt-4 text-center text-[13px] text-ink-3">연 사람이 지도 링크를 붙이면 고르지 않고 바로 열려요</p>
+      <p className="mt-4 text-center text-[13px] text-ink-3">{note}</p>
     </BottomSheet>
   )
 }

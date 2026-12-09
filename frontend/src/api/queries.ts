@@ -10,6 +10,8 @@ import type {
   MeetupQuestions,
   MeetupAlertFilter,
   MeetupAlertFilterView,
+  PlaceCollection,
+  PlaceItem,
   AdminAction,
   AdminMember,
   AdminStats,
@@ -65,6 +67,7 @@ export const keys = {
   meetups: (scope: 'upcoming' | 'past', board: Board, limit = PAST_PAGE) => ['meetups', scope, board, limit] as const,
   myWaits: ['my-waits'] as const,
   meetupAlertFilter: ['meetup-alert-filter'] as const,
+  placeCollection: ['place-collection'] as const,
   meetup: (id: number) => ['meetup', id] as const,
   myMeetups: ['my-meetups'] as const,
   notices: ['notices'] as const,
@@ -443,6 +446,31 @@ export function usePopularPlaces() {
     queryKey: keys.places,
     queryFn: () => api<PlaceSuggestion[]>('/api/meetups/places'),
     staleTime: 5 * 60_000,
+  })
+}
+
+/** 가게 모음: 우리 학교에서 자주 모인 곳 · 내 단골 */
+export function usePlaceCollection(enabled = true) {
+  return useQuery({
+    queryKey: keys.placeCollection,
+    queryFn: () => api<PlaceCollection>('/api/places/collection'),
+    staleTime: 60_000,
+    enabled,
+  })
+}
+
+/** 단골로 넣기 · 빼기 → 바뀐 가게 모음 */
+export function useToggleFavoritePlace() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ place, on }: { place: Pick<PlaceItem, 'name' | 'location' | 'region' | 'placeUrl'>; on: boolean }) =>
+      on
+        ? api<PlaceCollection>('/api/me/place-favorites', {
+            method: 'POST',
+            body: { name: place.name, location: place.location, region: place.region, placeUrl: place.placeUrl },
+          })
+        : api<PlaceCollection>(`/api/me/place-favorites?name=${encodeURIComponent(place.name)}`, { method: 'DELETE' }),
+    onSuccess: (c) => qc.setQueryData(keys.placeCollection, c),
   })
 }
 

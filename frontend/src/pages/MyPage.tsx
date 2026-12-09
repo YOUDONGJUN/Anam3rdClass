@@ -6,6 +6,7 @@ import {
   Crown,
   EyeOff,
   FileText,
+  History,
   KeyRound,
   Lock,
   LogOut,
@@ -560,6 +561,24 @@ function RequestToItem({ member }: { member: Member }) {
 
 /** 대학원장·교수: 관리 화면 바로가기 + 처리할 일 */
 /** 가게 모음으로: 내 단골 수 · 우리 학교가 자주 간 곳 */
+function RecapShortcut() {
+  return (
+    <Link
+      to="/recap"
+      className={`${cardClass} flex items-center gap-4 px-5 py-4 transition-colors hover:bg-surface-2`}
+    >
+      <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-surface-2 text-ink-2">
+        <History className="size-5" aria-hidden />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-bold text-ink">내 3교시 돌아보기</span>
+        <span className="block text-sm text-ink-3">몇 번 모였는지 · 자주 간 가게 · 학기별로</span>
+      </span>
+      <ChevronRight className="size-5 shrink-0 text-ink-3" aria-hidden />
+    </Link>
+  )
+}
+
 function PlacesShortcut() {
   const { data } = usePlaceCollection()
   const favorites = data?.favorites.length ?? 0
@@ -754,6 +773,8 @@ export function MyPage() {
       )}
 
       <RankingCard member={member} />
+
+      <RecapShortcut />
 
       <PlacesShortcut />
 

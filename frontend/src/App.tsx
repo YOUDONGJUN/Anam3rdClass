@@ -18,6 +18,7 @@ import { NoticeCreatePage, NoticeDetailPage, NoticeEditPage, NoticesPage } from 
 import { NotificationsPage } from './pages/NotificationsPage'
 import { EmailLoginPage, KakaoCallbackPage, PasswordPage, SignupPage } from './pages/SignupPages'
 import { PlacesPage } from './pages/PlacesPage'
+import { RecapPage } from './pages/RecapPage'
 import { RankingPage } from './pages/RankingPage'
 import { PrivacyPage, TermsGate, TermsPage } from './pages/TermsPages'
 import { WelcomePage } from './pages/WelcomePage'
@@ -143,6 +144,7 @@ export function App() {
           <Route path="meetups/:id/chat" element={<ChatRoute />} />
           <Route path="memories" element={<MemoriesPage />} />
           <Route path="places" element={<PlacesPage />} />
+          <Route path="recap" element={<RecapPage />} />
           <Route path="notices" element={<NoticesPage />} />
           <Route path="notices/new" element={<NoticeCreatePage />} />
           <Route path="notices/:id" element={<NoticeDetailPage />} />

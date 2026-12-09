@@ -1,5 +1,6 @@
 import { Link } from 'react-router'
 import { useAuth } from '../auth/AuthContext'
+import { serviceTagline } from '../lib/credit'
 import { useServiceName } from '../lib/useServiceName'
 
 /**
@@ -10,7 +11,7 @@ export function Brand({ subtitle = true, tight = false }: { subtitle?: boolean; 
   const name = useServiceName()
   const { member } = useAuth()
   // 로그인하면 우리 학교 (파일럿은 학교 안에서 먼저). 연합은 "연합" 탭으로 보여 준다
-  const tagline = member?.school ? `${member.school.shortName} 대학원 원우 번개` : 'IT연합회 대학원 번개'
+  const tagline = serviceTagline(member?.school)
   return (
     <Link to="/" className="flex min-w-0 items-center gap-2.5 rounded-lg">
       <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-accent text-[17px] font-black text-on-accent shadow-[inset_0_-2px_0_rgb(0_0_0/0.12),0_2px_0_rgb(0_0_0/0.22)]">

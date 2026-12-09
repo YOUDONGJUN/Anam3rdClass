@@ -11,6 +11,7 @@ import type {
   MeetupAlertFilter,
   MeetupAlertFilterView,
   PlaceCollection,
+  Recap,
   PlaceItem,
   AdminAction,
   AdminMember,
@@ -68,6 +69,7 @@ export const keys = {
   myWaits: ['my-waits'] as const,
   meetupAlertFilter: ['meetup-alert-filter'] as const,
   placeCollection: ['place-collection'] as const,
+  recap: (period: string) => ['recap', period] as const,
   meetup: (id: number) => ['meetup', id] as const,
   myMeetups: ['my-meetups'] as const,
   notices: ['notices'] as const,
@@ -456,6 +458,16 @@ export function usePlaceCollection(enabled = true) {
     queryFn: () => api<PlaceCollection>('/api/places/collection'),
     staleTime: 60_000,
     enabled,
+  })
+}
+
+/** 내 3교시 돌아보기 (period: all | 2026-2) */
+export function useRecap(period: string) {
+  return useQuery({
+    queryKey: keys.recap(period),
+    queryFn: () => api<Recap>(`/api/me/recap?period=${encodeURIComponent(period)}`),
+    staleTime: 60_000,
+    placeholderData: (prev) => prev,
   })
 }
 

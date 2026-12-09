@@ -595,6 +595,34 @@ export interface PlaceCollection {
   favorites: PlaceItem[]
 }
 
+/** 돌아보기에서 고를 수 있는 기간: all = 지금까지, 2026-2 = 2026년 2학기 (9월~2월) */
+export interface RecapPeriod {
+  key: string
+  label: string
+}
+
+export interface RecapCount {
+  name: string
+  count: number
+}
+
+/** 내 3교시 돌아보기: 실제로 모인 (성사 · 모임 시간 지남 · 안 빠짐) 3교시만 센다 */
+export interface Recap {
+  period: string
+  periods: RecapPeriod[]
+  meetups: number
+  hosted: number
+  /** 함께한 원우 수 (나 빼고) */
+  people: number
+  /** 자주 함께한 원우 3명: 화면에만, 공유 이미지에는 넣지 않는다 */
+  topPeople: RecapCount[]
+  places: number
+  topPlaces: RecapCount[]
+  topCategory: MeetupCategory | null
+  topWeekday: AlertDay | null
+  firstMetAt: string | null
+}
+
 /** 장소 칸에 붙인 지도 링크: 어느 지도인지, 알아낸 가게 이름 (네이버지도는 알려 주지 않아 null) */
 export interface PlaceLinkInfo {
   url: string

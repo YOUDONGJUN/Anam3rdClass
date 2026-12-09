@@ -1,5 +1,6 @@
 package com.anam3.push;
 
+import java.time.DayOfWeek;
 import java.util.List;
 
 import jakarta.validation.Valid;
@@ -20,14 +21,16 @@ import org.springframework.web.bind.annotation.RestController;
 import com.anam3.auth.LoginMember;
 import com.anam3.member.MemberResponse;
 
-/** 앱·웹 푸시: 기기 등록·해제, 받을 알림 종류 */
+/** 앱·웹 푸시: 기기 등록·해제, 받을 알림 종류, 원하는 3교시만 알림 */
 @RestController
 public class PushController {
 
     private final PushService push;
+    private final MeetupAlertFilterService alertFilters;
 
-    public PushController(PushService push) {
+    public PushController(PushService push, MeetupAlertFilterService alertFilters) {
         this.push = push;
+        this.alertFilters = alertFilters;
     }
 
     public record DeviceRequest(
@@ -49,6 +52,13 @@ public class PushController {
     }
 
     public record SettingsRequest(@NotNull(message = "끌 알림 종류를 보내 주세요") List<PushType> off) {
+    }
+
+    /** 원하는 3교시만 알림: 받을 요일 · 시간대 · 지역 (빈 칸은 모두) */
+    public record AlertFilterRequest(
+            @NotNull(message = "요일을 보내 주세요") List<@NotNull DayOfWeek> days,
+            @NotNull(message = "시간대를 보내 주세요") List<@NotNull TimeBand> times,
+            @NotNull(message = "지역을 보내 주세요") List<@NotNull String> regions) {
     }
 
     /** 앱을 열 때마다: 이 기기로 내 알림을 보내 주세요 */
@@ -76,6 +86,19 @@ public class PushController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void unregister(@Valid @RequestBody UnregisterRequest req) {
         push.unregister(req.token());
+    }
+
+    /** 원하는 3교시만 알림: 고른 것과 지역 고르기 칸 */
+    @GetMapping("/api/me/push/meetup-filter")
+    public MeetupAlertFilterService.Response meetupFilter(@AuthenticationPrincipal LoginMember me) {
+        return alertFilters.get(me);
+    }
+
+    /** 원하는 3교시만 알림 (통째로 바꾼다. 모두 비우면 모두 받음) */
+    @PutMapping("/api/me/push/meetup-filter")
+    public MeetupAlertFilterService.Response changeMeetupFilter(@AuthenticationPrincipal LoginMember me,
+            @Valid @RequestBody AlertFilterRequest req) {
+        return alertFilters.change(me, req.days(), req.times(), req.regions());
     }
 
     /** 끌 알림 종류 (보낸 목록으로 통째로 바꾼다) */

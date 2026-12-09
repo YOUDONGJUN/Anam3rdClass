@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { useLocation } from 'react-router'
 import { BellOff, BellRing, Moon, Share } from 'lucide-react'
 import { usePushSettings } from '../api/queries'
@@ -8,6 +8,7 @@ import { isStaff } from '../lib/person'
 import { enablePush, isApp, pushPermission, sendPushToken, type PushState } from '../lib/native'
 import { disableWebPush, enableWebPush, isWebPushOn, webPushState, type WebPushState } from '../lib/webPush'
 import { SERVICE } from '../lib/credit'
+import { MeetupAlertFilterRow } from './MeetupAlertFilterRow'
 import { Button } from './ui'
 import { cardClass } from './styles'
 import { useToast } from './toastContext'
@@ -204,23 +205,31 @@ export function PushSettings() {
       ) : (
         <ul className="flex flex-col divide-y divide-line">
           {ITEMS.map((item) => (
-            <li key={item.type}>
-              <label className="flex min-h-14 cursor-pointer items-center justify-between gap-4 py-2.5">
-                <span className="min-w-0">
-                  <span className="block text-[15px] font-semibold text-ink">{item.label}</span>
-                  <span className="block text-[13px] leading-snug text-ink-3">
-                    {staff && item.staffHint ? item.staffHint : item.hint}
+            <Fragment key={item.type}>
+              <li>
+                <label className="flex min-h-14 cursor-pointer items-center justify-between gap-4 py-2.5">
+                  <span className="min-w-0">
+                    <span className="block text-[15px] font-semibold text-ink">{item.label}</span>
+                    <span className="block text-[13px] leading-snug text-ink-3">
+                      {staff && item.staffHint ? item.staffHint : item.hint}
+                    </span>
                   </span>
-                </span>
-                <input
-                  type="checkbox"
-                  role="switch"
-                  checked={!off.has(item.type)}
-                  onChange={() => toggle(item.type)}
-                  className="size-6 shrink-0 accent-[var(--accent)]"
-                />
-              </label>
-            </li>
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    checked={!off.has(item.type)}
+                    onChange={() => toggle(item.type)}
+                    className="size-6 shrink-0 accent-[var(--accent)]"
+                  />
+                </label>
+              </li>
+              {/* 새 3교시 알림(우리 학교 · 연합) 바로 아래: 둘 다 끄면 고를 것이 없다 */}
+              {item.type === 'FEDERATION' && !(off.has('SCHOOL') && off.has('FEDERATION')) && (
+                <li>
+                  <MeetupAlertFilterRow />
+                </li>
+              )}
+            </Fragment>
           ))}
         </ul>
       )}

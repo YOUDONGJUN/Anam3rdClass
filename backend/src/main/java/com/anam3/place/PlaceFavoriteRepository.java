@@ -28,12 +28,13 @@ public interface PlaceFavoriteRepository extends JpaRepository<PlaceFavorite, Lo
             where m.school.id = :schoolId and m.canceled = false
               and m.meetAt <= :now and m.meetAt >= :since
               and m.participantCount >= coalesce(m.minPeople, 2)
-              and (m.onlyCohort is null or m.onlyCohort = :cohort)
+              and (m.onlyCohort is null
+                   or (m.onlyCohort = :cohort and (m.onlyGraduateSchool is null or m.onlyGraduateSchool = :graduateSchool)))
             group by m.place
             order by count(m) desc, max(m.meetAt) desc
             """)
     List<PlaceVisits> countVisits(@Param("schoolId") Long schoolId, @Param("cohort") int cohort,
-            @Param("now") Instant now, @Param("since") Instant since, Pageable pageable);
+            @Param("graduateSchool") String graduateSchool, @Param("now") Instant now, @Param("since") Instant since, Pageable pageable);
 
     /** 그 장소들로 연 3교시 중 위치나 지도 링크가 있는 것 (최근 것부터) */
     @Query("""

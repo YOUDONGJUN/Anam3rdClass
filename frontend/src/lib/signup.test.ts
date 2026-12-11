@@ -11,8 +11,8 @@ describe('가입 버튼: 빠진 칸 알려 주기', () => {
   it('화면 위에서부터 차례로 (빈칸 이름은 공백만이어도 빠진 것)', () => {
     expect(signupMissing({ name: '  ', cohort: '', departmentId: null, agree: false, password: null, confirm: null })).toEqual([
       'name',
-      'cohort',
       'department',
+      'cohort',
       'agree',
     ])
   })

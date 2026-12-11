@@ -37,11 +37,14 @@ public interface MeetupRepository extends JpaRepository<Meetup, Long> {
             where m.canceled = false and m.meetAt > :now and m.federated = :federated
               and (m.federated = true
                    or (m.school.id = :schoolId
-                       and (:allCohorts = true or m.onlyCohort is null or m.onlyCohort = :cohort)))
+                       and (:allCohorts = true or m.onlyCohort is null
+                            or (m.onlyCohort = :cohort
+                                and (m.onlyGraduateSchool is null or m.onlyGraduateSchool = :graduateSchool)))))
             order by m.meetAt asc
             """)
     List<Meetup> findUpcoming(@Param("now") Instant now, @Param("federated") boolean federated,
-            @Param("schoolId") Long schoolId, @Param("cohort") int cohort, @Param("allCohorts") boolean allCohorts,
+            @Param("schoolId") Long schoolId, @Param("cohort") int cohort,
+            @Param("graduateSchool") String graduateSchool, @Param("allCohorts") boolean allCohorts,
             Pageable pageable);
 
     /**
@@ -54,11 +57,14 @@ public interface MeetupRepository extends JpaRepository<Meetup, Long> {
               and m.federated = :federated
               and (m.federated = true
                    or (m.school.id = :schoolId
-                       and (:allCohorts = true or m.onlyCohort is null or m.onlyCohort = :cohort)))
+                       and (:allCohorts = true or m.onlyCohort is null
+                            or (m.onlyCohort = :cohort
+                                and (m.onlyGraduateSchool is null or m.onlyGraduateSchool = :graduateSchool)))))
             order by m.meetAt desc
             """)
     List<Meetup> findPastConfirmed(@Param("now") Instant now, @Param("federated") boolean federated,
-            @Param("schoolId") Long schoolId, @Param("cohort") int cohort, @Param("allCohorts") boolean allCohorts,
+            @Param("schoolId") Long schoolId, @Param("cohort") int cohort,
+            @Param("graduateSchool") String graduateSchool, @Param("allCohorts") boolean allCohorts,
             Pageable pageable);
 
     /** 관리 화면: 대학원장은 모든 학교 */
@@ -185,22 +191,24 @@ public interface MeetupRepository extends JpaRepository<Meetup, Long> {
     @Query("""
             select m.place from Meetup m
             where m.school.id = :schoolId and m.canceled = false and m.createdAt >= :since
-              and (m.onlyCohort is null or m.onlyCohort = :cohort)
+              and (m.onlyCohort is null
+                   or (m.onlyCohort = :cohort and (m.onlyGraduateSchool is null or m.onlyGraduateSchool = :graduateSchool)))
             group by m.place
             order by count(m) desc, max(m.createdAt) desc
             """)
     List<String> findPopularPlaces(@Param("schoolId") Long schoolId, @Param("cohort") int cohort,
-            @Param("since") Instant since, Pageable pageable);
+            @Param("graduateSchool") String graduateSchool, @Param("since") Instant since, Pageable pageable);
 
     /** 장소 추천의 위치: 이 이름들로 열면서 장소 검색에서 위치를 고른 3교시 (최근 것부터) */
     @Query("""
             select m from Meetup m
             where m.school.id = :schoolId and m.canceled = false and m.place in :names and m.lat is not null
-              and (m.onlyCohort is null or m.onlyCohort = :cohort)
+              and (m.onlyCohort is null
+                   or (m.onlyCohort = :cohort and (m.onlyGraduateSchool is null or m.onlyGraduateSchool = :graduateSchool)))
             order by m.createdAt desc
             """)
     List<Meetup> findLocatedByPlaces(@Param("schoolId") Long schoolId, @Param("cohort") int cohort,
-            @Param("names") Collection<String> names);
+            @Param("graduateSchool") String graduateSchool, @Param("names") Collection<String> names);
 
     /** 정기 3교시의 가장 최근 회차 (다음 회차의 본) */
     @Query("select m from Meetup m join fetch m.host where m.seriesId = :seriesId order by m.meetAt desc, m.id desc")

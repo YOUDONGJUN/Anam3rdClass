@@ -473,8 +473,8 @@ public class AuthService {
             throw ApiException.conflict("DUPLICATE_EMAIL", "이미 가입된 학교 이메일이에요");
         }
         School school = schoolService.requireForEmail(email);
-        schoolService.checkCohort(school, req.cohort());
         Department department = schoolService.requireDepartment(school, req.departmentId(), null);
+        schoolService.checkCohort(department, req.cohort());
 
         Instant now = clock.instant();
         Member member = members.save(new Member(kakaoId, email, school, req.name().strip(), req.cohort(),

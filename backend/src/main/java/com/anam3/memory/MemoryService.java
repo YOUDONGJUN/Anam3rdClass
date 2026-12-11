@@ -95,7 +95,7 @@ public class MemoryService {
         List<Memory> visible = found.stream()
                 .filter(m -> joined.contains(m.getMeetup().getId())
                         || (m.getVisibility() == Memory.Visibility.PUBLIC
-                                && m.getMeetup().isOpenTo(viewer.schoolId(), viewer.cohort())))
+                                && m.getMeetup().isOpenTo(viewer.schoolId(), viewer.cohort(), viewer.graduateSchool())))
                 .filter(m -> m.isBy(viewer.id()) || !hidden.contains(m.getMember().getId()))
                 .toList();
         Long next = found.size() < FEED_PAGE ? null : found.getLast().getId();
@@ -108,7 +108,7 @@ public class MemoryService {
         Meetup meetup = meetups.findWithHost(meetupId)
                 .orElseThrow(() -> ApiException.notFound("3교시를 찾을 수 없어요"));
         boolean joined = participations.existsByMeetupIdAndMemberId(meetupId, viewer.id());
-        if (!joined && !meetup.isOpenTo(viewer.schoolId(), viewer.cohort()) && !viewer.isOwner()) {
+        if (!joined && !meetup.isOpenTo(viewer.schoolId(), viewer.cohort(), viewer.graduateSchool()) && !viewer.isOwner()) {
             throw ApiException.notFound("3교시를 찾을 수 없어요");
         }
         Set<Long> hidden = blocks.findBlockedIds(viewer.id());

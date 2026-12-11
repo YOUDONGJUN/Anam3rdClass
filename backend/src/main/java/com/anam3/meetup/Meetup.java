@@ -100,6 +100,10 @@ public class Meetup {
     @Column(name = "only_cohort")
     private Integer onlyCohort;
 
+    /** 우리 기수만: 열 때의 개설자 대학원 (한 학교에 특수대학원이 여럿이라 기수 번호만으로는 겹친다). null 이면 예전 3교시 */
+    @Column(name = "only_graduate_school", length = 40)
+    private String onlyGraduateSchool;
+
     @Column(nullable = false)
     private boolean canceled;
 
@@ -162,6 +166,7 @@ public class Meetup {
         this.school = host.getSchool();
         this.federated = audience == MeetupAudience.ALL;
         this.onlyCohort = audience == MeetupAudience.COHORT ? host.getCohort() : null;
+        this.onlyGraduateSchool = audience == MeetupAudience.COHORT ? host.graduateSchoolName() : null;
         this.title = title;
         this.description = description;
         this.place = place;
@@ -285,9 +290,10 @@ public class Meetup {
         return host.getId().equals(memberId);
     }
 
-    /** 이 기수가 참여할 수 있는 3교시인지 (기수 제한이 없으면 누구나) */
-    public boolean isOpenToCohort(int cohort) {
-        return onlyCohort == null || onlyCohort == cohort;
+    /** 이 대학원 이 기수가 참여할 수 있는 3교시인지 (기수 제한이 없으면 누구나) */
+    public boolean isOpenToCohort(int cohort, String graduateSchool) {
+        return onlyCohort == null
+                || (onlyCohort == cohort && (onlyGraduateSchool == null || onlyGraduateSchool.equals(graduateSchool)));
     }
 
     public boolean isOfSchool(Long schoolId) {
@@ -295,10 +301,10 @@ public class Meetup {
     }
 
     /**
-     * 이 사람이 보고 참여할 수 있는 3교시인지: 연합이면 누구나, 아니면 같은 학교(+ 우리 기수 전용이면 같은 기수)
+     * 이 사람이 보고 참여할 수 있는 3교시인지: 연합이면 누구나, 아니면 같은 학교(+ 우리 기수 전용이면 같은 대학원 같은 기수)
      */
-    public boolean isOpenTo(Long schoolId, int cohort) {
-        return federated || (isOfSchool(schoolId) && isOpenToCohort(cohort));
+    public boolean isOpenTo(Long schoolId, int cohort, String graduateSchool) {
+        return federated || (isOfSchool(schoolId) && isOpenToCohort(cohort, graduateSchool));
     }
 
     public MeetupAudience audience() {
@@ -374,15 +380,17 @@ public class Meetup {
     public void changeAudience(MeetupAudience audience, Instant now) {
         this.federated = audience == MeetupAudience.ALL;
         this.onlyCohort = audience == MeetupAudience.COHORT ? host.getCohort() : null;
+        this.onlyGraduateSchool = audience == MeetupAudience.COHORT ? host.graduateSchoolName() : null;
         this.updatedAt = now;
     }
 
     /** 대상을 바꾼다면 이 사람이 그 대상에 들어가는지 (이미 참여한 원우가 빠지게 좁히지 않으려고 본다) */
-    public boolean wouldBeOpenTo(MeetupAudience audience, Long schoolId, int cohort) {
+    public boolean wouldBeOpenTo(MeetupAudience audience, Long schoolId, int cohort, String graduateSchool) {
         if (audience == MeetupAudience.ALL) {
             return true;
         }
-        return isOfSchool(schoolId) && (audience == MeetupAudience.SCHOOL || host.getCohort() == cohort);
+        return isOfSchool(schoolId) && (audience == MeetupAudience.SCHOOL
+                || (host.getCohort() == cohort && java.util.Objects.equals(host.graduateSchoolName(), graduateSchool)));
     }
 
     /** 새 3교시 알림을 아침으로 미룬다 (PushNotifier.announceHeld 가 보낸다) */
@@ -521,6 +529,10 @@ public class Meetup {
     /** null 이면 누구나 */
     public Integer getOnlyCohort() {
         return onlyCohort;
+    }
+
+    public String getOnlyGraduateSchool() {
+        return onlyGraduateSchool;
     }
 
     public boolean isCanceled() {

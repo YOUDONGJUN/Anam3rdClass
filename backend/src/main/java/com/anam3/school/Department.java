@@ -40,6 +40,10 @@ public class Department {
     @Column(name = "graduate_school", length = 40)
     private String graduateSchool;
 
+    /** 대학원마다 기수가 다를 때만 적는다 (예: 고려대 교육대학원). 비우면 학교의 최신 기수 */
+    @Column(name = "latest_cohort")
+    private Integer latestCohort;
+
     @Column(name = "sort_order", nullable = false)
     private int sortOrder;
 
@@ -52,28 +56,35 @@ public class Department {
     protected Department() {
     }
 
-    public Department(School school, String name, String shortName, String graduateSchool, int sortOrder,
-            Instant now) {
+    public Department(School school, String name, String shortName, String graduateSchool, Integer latestCohort,
+            int sortOrder, Instant now) {
         this.school = school;
         this.name = name;
         this.shortName = shortName;
         this.graduateSchool = graduateSchool;
+        this.latestCohort = latestCohort;
         this.sortOrder = sortOrder;
         this.active = true;
         this.createdAt = now;
     }
 
     /** 대학원장 전용 (SchoolService) */
-    public void update(String name, String shortName, String graduateSchool, boolean active) {
+    public void update(String name, String shortName, String graduateSchool, Integer latestCohort, boolean active) {
         this.name = name;
         this.shortName = shortName;
         this.graduateSchool = graduateSchool;
+        this.latestCohort = latestCohort;
         this.active = active;
     }
 
     /** 이 학과가 속한 대학원 이름 (학과에 따로 없으면 학교의 대학원) */
     public String graduateSchoolName() {
         return graduateSchool != null ? graduateSchool : school.getGraduateSchool();
+    }
+
+    /** 이 학과 원우가 고를 수 있는 가장 큰 기수 (학과에 따로 없으면 학교의 최신 기수) */
+    public int cohortLimit() {
+        return latestCohort != null ? latestCohort : school.getLatestCohort();
     }
 
     public boolean belongsTo(School other) {
@@ -98,6 +109,10 @@ public class Department {
 
     public String getGraduateSchool() {
         return graduateSchool;
+    }
+
+    public Integer getLatestCohort() {
+        return latestCohort;
     }
 
     public int getSortOrder() {

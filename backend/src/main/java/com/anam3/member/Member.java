@@ -191,6 +191,11 @@ public class Member {
         return department == null ? null : department.getName();
     }
 
+    /** 다니는 대학원 이름 (학과에 따로 없으면 학교의 대학원). "우리 기수만" 3교시는 같은 대학원 같은 기수끼리 */
+    public String graduateSchoolName() {
+        return department == null ? school.getGraduateSchool() : department.graduateSchoolName();
+    }
+
     public boolean isWithdrawn() {
         return status == MemberStatus.WITHDRAWN;
     }

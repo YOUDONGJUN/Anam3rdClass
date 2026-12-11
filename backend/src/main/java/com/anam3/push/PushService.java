@@ -162,9 +162,10 @@ public class PushService {
         deliver(targets, message, except);
     }
 
-    /** 한 학교 한 기수 원우 모두에게. except 는 빼고 */
-    public void broadcastCohort(Long schoolId, int cohort, PushMessage message, Set<Long> except) {
-        deliver(devices.findCohortTargets(schoolId, cohort, MemberStatus.ACTIVE), message, except);
+    /** 한 학교 한 대학원 한 기수 원우 모두에게 (대학원이 null 이면 예전 3교시 — 그 학교 그 기수 모두). except 는 빼고 */
+    public void broadcastCohort(Long schoolId, int cohort, String graduateSchool, PushMessage message,
+            Set<Long> except) {
+        deliver(devices.findCohortTargets(schoolId, cohort, graduateSchool, MemberStatus.ACTIVE), message, except);
     }
 
     /** 보낼 기기가 있어 이 알림을 받는 회원들을 돌려준다 */

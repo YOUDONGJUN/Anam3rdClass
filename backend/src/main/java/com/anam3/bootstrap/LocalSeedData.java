@@ -154,7 +154,7 @@ public class LocalSeedData implements ApplicationRunner {
                 tonight.minus(Duration.ofHours(1)), 2, 8, null, now); // 고려대 61기 전용
 
         // 연합 3교시: 다섯 학교 누구나 보고 참여한다
-        Meetup united = meetup(sinchon, MeetupAudience.ALL, "IT연합회 첫 연합 번개",
+        Meetup united = meetup(sinchon, MeetupAudience.ALL, "다섯 학교 첫 연합 번개",
                 "학교 상관없이 편하게 와요. 다들 무슨 연구 하는지 궁금해요", "신촌역 3번 출구 호프",
                 List.of(MeetupCategory.BEER, MeetupCategory.ANYTHING), List.of("친목", "네트워킹"),
                 tomorrow.plus(Duration.ofHours(2)), tomorrow, 4, 12, null, now);
@@ -226,7 +226,7 @@ public class LocalSeedData implements ApplicationRunner {
                 at(today.minusDays(3), 19, 0), 4, 6, null, now); // 무산
 
         Notice welcome = notices.save(new Notice(owner, null, "안암3교시에 오신 걸 환영해요 🍻",
-                "IT연합회 다섯 학교가 함께 써요. 수업 끝나고 한잔하고 싶을 때, 3교시를 열어 보세요.\n\n"
+                "다섯 학교 특수대학원 원우가 함께 써요. 수업 끝나고 한잔하고 싶을 때, 3교시를 열어 보세요.\n\n"
                         + "• 최소 인원이 모이면 '성사'! 그때 참여자끼리 이름과 오픈채팅 링크가 공개돼요.\n"
                         + "• 우리 학교끼리, 또는 연합(다섯 학교 모두)으로 열 수 있어요.\n"
                         + "• 인원이 안 모이면 조용히 사라지니 부담 갖지 마세요.\n"

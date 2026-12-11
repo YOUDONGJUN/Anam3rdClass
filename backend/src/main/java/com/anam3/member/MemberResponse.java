@@ -35,7 +35,7 @@ public record MemberResponse(Long id, String email, SchoolTag school, String gra
 
     public static MemberResponse from(Member m) {
         return new MemberResponse(m.getId(), m.getEmail(), SchoolTag.from(m.getSchool()),
-                m.getDepartment() == null ? m.getSchool().getGraduateSchool() : m.getDepartment().graduateSchoolName(),
+                m.graduateSchoolName(),
                 m.getName(), m.getCohort(), m.cohortLabel(),
                 m.getDepartment() == null ? null : m.getDepartment().getId(), m.departmentLabel(),
                 m.departmentShortLabel(), m.getRole(), m.hasAgreedTerms(), m.mustReagreeTerms(), m.isKakaoLinked(),

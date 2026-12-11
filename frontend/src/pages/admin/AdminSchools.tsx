@@ -212,6 +212,12 @@ function DomainList({ school, editable }: { school: School; editable: boolean })
   )
 }
 
+/** 학과 기수 칸: 비우면 학교의 최신 기수 (null) */
+function cohortOrNull(value: string): number | null {
+  const n = Number(value)
+  return value.trim() && Number.isInteger(n) && n >= 1 ? n : null
+}
+
 function DepartmentRow({ d, editable }: { d: Department; editable: boolean }) {
   const { updateDepartment } = useSchoolAdmin()
   const toast = useToast()
@@ -219,10 +225,18 @@ function DepartmentRow({ d, editable }: { d: Department; editable: boolean }) {
   const [name, setName] = useState(d.name)
   const [shortName, setShortName] = useState(d.shortName)
   const [graduateSchool, setGraduateSchool] = useState(d.graduateSchool ?? '')
+  const [latestCohort, setLatestCohort] = useState(d.latestCohort ? String(d.latestCohort) : '')
 
   function save(active: boolean, message: string) {
     updateDepartment.mutate(
-      { id: d.id, name: name.trim(), shortName: shortName.trim(), graduateSchool: graduateSchool.trim(), active },
+      {
+        id: d.id,
+        name: name.trim(),
+        shortName: shortName.trim(),
+        graduateSchool: graduateSchool.trim(),
+        latestCohort: cohortOrNull(latestCohort),
+        active,
+      },
       {
         onSuccess: () => {
           setEditing(false)
@@ -252,6 +266,14 @@ function DepartmentRow({ d, editable }: { d: Department; editable: boolean }) {
           value={graduateSchool}
           onChange={(e) => setGraduateSchool(e.target.value)}
         />
+        <input
+          aria-label="최신 기수 (학교와 다를 때만)"
+          className={`${inputClass} h-11 min-w-0 sm:w-28`}
+          inputMode="numeric"
+          placeholder="최신 기수"
+          value={latestCohort}
+          onChange={(e) => setLatestCohort(e.target.value.replace(/\D/g, '').slice(0, 3))}
+        />
         <span className="flex shrink-0 gap-2">
           <Button size="sm" loading={updateDepartment.isPending} disabled={!name.trim() || !shortName.trim()} onClick={() => save(d.active, '학과를 고쳤어요')}>
             저장
@@ -269,6 +291,7 @@ function DepartmentRow({ d, editable }: { d: Department; editable: boolean }) {
         <span className={`font-semibold ${d.active ? 'text-ink' : 'text-ink-3 line-through'}`}>{d.name}</span>
         <span className="ml-2 rounded bg-surface-2 px-1.5 py-0.5 text-xs font-bold text-ink-2">{d.shortName}</span>
         {d.graduateSchool && <span className="ml-2 text-xs font-semibold text-ink-2">{d.graduateSchool}</span>}
+        {d.latestCohort && <span className="ml-2 text-xs font-semibold text-ink-2">최신 {d.latestCohort}기</span>}
         {!d.active && <span className="ml-2 text-xs font-semibold text-ink-3">숨김</span>}
       </span>
       {editable && (
@@ -301,6 +324,7 @@ function DepartmentList({ school, editable }: { school: School; editable: boolea
   const [name, setName] = useState('')
   const [shortName, setShortName] = useState('')
   const [graduateSchool, setGraduateSchool] = useState('')
+  const [latestCohort, setLatestCohort] = useState('')
   return (
     <div className="flex flex-col gap-2">
       <h4 className="text-sm font-bold text-ink-2">학과</h4>
@@ -309,25 +333,36 @@ function DepartmentList({ school, editable }: { school: School; editable: boolea
       ) : (
         <ul className="divide-y divide-line rounded-xl border border-line">
           {school.departments.map((d) => (
-            <DepartmentRow key={`${d.id}-${d.name}-${d.shortName}-${d.graduateSchool}-${d.active}`} d={d} editable={editable} />
+            <DepartmentRow
+              key={`${d.id}-${d.name}-${d.shortName}-${d.graduateSchool}-${d.latestCohort}-${d.active}`}
+              d={d}
+              editable={editable}
+            />
           ))}
         </ul>
       )}
       {editable && (
         <>
-          <p className="text-[13px] text-ink-3">숨긴 학과는 가입 때 안 보여요 · 대학원은 학교와 다를 때만</p>
+          <p className="text-[13px] text-ink-3">숨긴 학과는 가입 때 안 보여요 · 대학원·최신 기수는 학교와 다를 때만</p>
           <form
             noValidate
             className="flex flex-col gap-2 sm:flex-row sm:flex-wrap"
             onSubmit={(e) => {
               e.preventDefault()
               addDepartment.mutate(
-                { schoolId: school.id, name: name.trim(), shortName: shortName.trim(), graduateSchool: graduateSchool.trim() },
+                {
+                  schoolId: school.id,
+                  name: name.trim(),
+                  shortName: shortName.trim(),
+                  graduateSchool: graduateSchool.trim(),
+                  latestCohort: cohortOrNull(latestCohort),
+                },
                 {
                   onSuccess: () => {
                     setName('')
                     setShortName('')
                     setGraduateSchool('')
+                    setLatestCohort('')
                     toast.show('학과를 더했어요', 'ok')
                   },
                   onError: (err) => toast.show(err.message, 'error'),
@@ -357,6 +392,14 @@ function DepartmentList({ school, editable }: { school: School; editable: boolea
               placeholder="대학원 (다를 때만)"
               value={graduateSchool}
               onChange={(e) => setGraduateSchool(e.target.value)}
+            />
+            <input
+              aria-label={`${school.shortName} 새 학과 최신 기수`}
+              className={`${inputClass} h-11 min-w-0 sm:w-28`}
+              inputMode="numeric"
+              placeholder="최신 기수"
+              value={latestCohort}
+              onChange={(e) => setLatestCohort(e.target.value.replace(/\D/g, '').slice(0, 3))}
             />
             <Button type="submit" variant="secondary" loading={addDepartment.isPending} disabled={!name.trim() || !shortName.trim()} className="h-11 shrink-0">
               더하기

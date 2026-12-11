@@ -116,10 +116,22 @@ public class HandService {
                 select h.member_id from raised_hands h join members m on m.id = h.member_id
                 where h.school_id = ? and h.expires_at > ? and h.member_id <> ? and m.status = 'ACTIVE'
                 """;
-        List<Long> others = meetup.getOnlyCohort() == null
-                ? jdbc.queryForList(sql, Long.class, meetup.getSchool().getId(), Timestamp.from(now), hostId)
-                : jdbc.queryForList(sql + " and m.cohort = ?", Long.class, meetup.getSchool().getId(),
-                        Timestamp.from(now), hostId, meetup.getOnlyCohort());
+        // 우리 기수만 3교시는 같은 대학원(학과의 대학원, 없으면 학교의 대학원) 같은 기수에게만
+        String sameGraduateSchool = """
+                 and coalesce((select d.graduate_school from departments d where d.id = m.department_id),
+                              (select s.graduate_school from schools s where s.id = m.school_id)) = ?
+                """;
+        List<Long> others;
+        if (meetup.getOnlyCohort() == null) {
+            others = jdbc.queryForList(sql, Long.class, meetup.getSchool().getId(), Timestamp.from(now), hostId);
+        } else if (meetup.getOnlyGraduateSchool() == null) {
+            others = jdbc.queryForList(sql + " and m.cohort = ?", Long.class, meetup.getSchool().getId(),
+                    Timestamp.from(now), hostId, meetup.getOnlyCohort());
+        } else {
+            others = jdbc.queryForList(sql + " and m.cohort = ?" + sameGraduateSchool, Long.class,
+                    meetup.getSchool().getId(), Timestamp.from(now), hostId, meetup.getOnlyCohort(),
+                    meetup.getOnlyGraduateSchool());
+        }
         if (others.isEmpty()) {
             return;
         }

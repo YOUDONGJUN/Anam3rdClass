@@ -12,7 +12,7 @@ import jakarta.persistence.Table;
 import com.anam3.common.GeoPoint;
 
 /**
- * 가입할 수 있는 학교 (IT연합회: 고려대·연세대·성균관대·서강대·한양대).
+ * 가입할 수 있는 학교 (지금은 고려대·연세대·성균관대·서강대·한양대의 특수대학원).
  * 이 학교 이메일 도메인(SchoolEmailDomain)으로만 인증코드를 받을 수 있다.
  */
 @Entity

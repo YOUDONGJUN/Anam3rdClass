@@ -738,7 +738,7 @@ function MeetupForm({
                       value: 'COHORT',
                       Icon: Lock,
                       label: '우리 기수만',
-                      sub: `${audienceOf.schoolName} ${audienceOf.cohortLabel}만 보여요`,
+                      sub: `같은 대학원 ${audienceOf.cohortLabel}만 보여요`,
                     },
                     { value: 'ALL', Icon: Globe2, label: '연합', sub: '연합 학교 누구나 · 연합 게시판에' },
                   ] satisfies { value: MeetupAudience; Icon: LucideIcon; label: string; sub: string }[]

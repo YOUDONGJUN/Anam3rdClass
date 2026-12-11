@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 
 import com.anam3.support.ApiTestSupport;
 
-/** IT연합회: 학교별 3교시·공지와 연합 3교시·공지 */
+/** 연합: 학교별 3교시·공지와 연합 3교시·공지 */
 class FederationApiTest extends ApiTestSupport {
 
     private static final Duration IN_1H = Duration.ofHours(1);

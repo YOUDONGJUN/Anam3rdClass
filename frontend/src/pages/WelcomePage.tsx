@@ -199,7 +199,7 @@ function DevLogin({ from }: { from: string }) {
 const PROMISES = [
   { Icon: MailCheck, text: '학교 메일로 한 번만 인증' },
   { Icon: EyeOff, text: <>이름은 <b className="font-semibold text-ink">유*준</b>처럼 가려져요</> },
-  { Icon: ShieldCheck, text: 'IT연합회 원우만 들어와요' },
+  { Icon: ShieldCheck, text: '특수대학원 원우만 들어와요' },
 ]
 
 const STEPS = [
@@ -240,7 +240,7 @@ export function WelcomePage() {
       {/* 역 이름판 — 모바일은 위, 데스크톱은 왼쪽 절반을 꽉 채운다 */}
       <section className="flex flex-col bg-board pt-[env(safe-area-inset-top)] text-on-board lg:sticky lg:top-0 lg:h-dvh">
         <div className="flex-1 px-6 pt-10 pb-8 sm:px-10 lg:flex lg:flex-col lg:justify-center lg:px-16 lg:pb-12">
-          <p className="text-sm font-semibold text-on-board-2">IT연합회 대학원 번개</p>
+          <p className="text-sm font-semibold text-on-board-2">특수대학원 원우 번개</p>
           <h1 className="mt-2 text-[52px] leading-[0.95] font-black tracking-[-0.04em] sm:text-7xl xl:text-8xl">{SERVICE}</h1>
           <p className="mt-5 text-xl leading-snug font-bold lg:text-2xl">
             수업 끝나고,
@@ -276,8 +276,13 @@ export function WelcomePage() {
           {slow && <p className="mb-4 rounded-xl bg-surface-2 px-4 py-3 text-sm text-ink-2">서버를 깨우는 중이에요. 최대 1분 걸릴 수 있어요</p>}
           <div className="rounded-3xl border border-line bg-surface p-6 shadow-[0_12px_40px_-16px_rgb(0_0_0/0.18)] sm:p-7">
             <h2 className="text-xl font-extrabold tracking-[-0.02em] text-ink">
-              {schools.length > 0 ? `${koreanCount(schools.length)} 학교` : 'IT연합회'} 대학원 원우끼리
+              특수대학원 원우끼리
             </h2>
+            {schools.length > 0 && (
+              <p className="mt-1 text-sm text-ink-3">
+                지금은 {koreanCount(schools.length)} 학교예요. 다른 학교도 차례로 열어요.
+              </p>
+            )}
             {schools.length > 0 && (
               <ul className="mt-3 grid grid-cols-3 gap-1.5 sm:flex sm:flex-wrap [&>li>*]:w-full [&>li>*]:justify-center" aria-label="함께하는 학교">
                 {schools.map((s) => (

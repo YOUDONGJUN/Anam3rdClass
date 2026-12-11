@@ -622,7 +622,7 @@ class MeetupApiTest extends ApiTestSupport {
         get("/api/meetups/" + id, anam)
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("COHORT_ONLY"))
-                .andExpect(jsonPath("$.message").value("고려대 61기 전용 3교시예요"));
+                .andExpect(jsonPath("$.message").value("고려대 SW·AI융합대학원 61기 전용 3교시예요"));
         post("/api/meetups/" + id + "/join", anam, null)
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("COHORT_ONLY"));

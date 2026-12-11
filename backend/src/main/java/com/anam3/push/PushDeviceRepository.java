@@ -36,14 +36,18 @@ public interface PushDeviceRepository extends JpaRepository<PushDevice, Long> {
             """)
     List<PushTarget> findSchoolTargets(@Param("schoolId") Long schoolId, @Param("active") MemberStatus active);
 
-    /** 한 학교 한 기수 원우의 기기 (활동 중인 회원만) — 우리 기수만 3교시 */
+    /**
+     * 한 학교 한 대학원 한 기수 원우의 기기 (활동 중인 회원만) — 우리 기수만 3교시.
+     * 대학원은 학과의 대학원, 학과에 없으면 학교의 대학원. graduateSchool 이 null 이면 대학원을 보지 않는다 (예전 3교시)
+     */
     @Query("""
             select new com.anam3.push.PushTarget(m.id, m.pushOff, d.token, d.platform, d.p256dh, d.authSecret)
-            from PushDevice d join d.member m
-            where m.school.id = :schoolId and m.cohort = :cohort and m.status = :active
+            from PushDevice d join d.member m join m.school s left join m.department dep
+            where s.id = :schoolId and m.cohort = :cohort and m.status = :active
+              and (:graduateSchool is null or coalesce(dep.graduateSchool, s.graduateSchool) = :graduateSchool)
             """)
     List<PushTarget> findCohortTargets(@Param("schoolId") Long schoolId, @Param("cohort") int cohort,
-            @Param("active") MemberStatus active);
+            @Param("graduateSchool") String graduateSchool, @Param("active") MemberStatus active);
 
     /** 다섯 학교 원우 모두의 기기 (활동 중인 회원만) */
     @Query("""

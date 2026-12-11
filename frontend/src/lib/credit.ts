@@ -13,9 +13,9 @@ export function serviceName(school?: { place?: string | null } | null): string {
   return place ? `${place}3교시` : SERVICE
 }
 
-/** 이름 밑 한 줄 소개: 로그인하면 우리 학교 (고려대 대학원 원우 번개), 아니면 연합 */
+/** 이름 밑 한 줄 소개: 로그인하면 우리 학교 (고려대 특수대학원 번개), 아니면 연합 */
 export function serviceTagline(school?: { shortName: string } | null): string {
-  return school ? `${school.shortName} 대학원 원우 번개` : 'IT연합회 대학원 번개'
+  return school ? `${school.shortName} 특수대학원 번개` : '특수대학원 원우 번개'
 }
 
 /** 만든 사람 (내 정보 맨 아래 크레딧) */

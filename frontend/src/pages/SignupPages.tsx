@@ -393,7 +393,7 @@ function emailStepTitle(progress: SignupProgress) {
   if (progress.via === 'apple') {
     return {
       title: '대학원 재학만 확인할게요',
-      sub: '안암3교시는 대학원 원우만 쓸 수 있어요. 학교 메일로 한 번만 확인하고, 메일은 남에게 안 보여요.',
+      sub: '안암3교시는 특수대학원 원우만 쓸 수 있어요. 학교 메일로 한 번만 확인하고, 메일은 남에게 안 보여요.',
     }
   }
   return { title: '학교 이메일로 한 번만 인증해요', sub: '원우 확인용이에요. 이메일은 남에게 안 보여요.' }

@@ -83,8 +83,8 @@ public class PlaceCollectionService {
         Long schoolId = viewer.schoolId();
         Map<String, Stats> byKey = new LinkedHashMap<>();
         Set<String> names = new HashSet<>();
-        for (PlaceVisits v : repo.countVisits(schoolId, viewer.cohort(), now, now.minus(WINDOW),
-                PageRequest.of(0, READ_LIMIT))) {
+        for (PlaceVisits v : repo.countVisits(schoolId, viewer.cohort(), viewer.graduateSchool(), now,
+                now.minus(WINDOW), PageRequest.of(0, READ_LIMIT))) {
             // 장소 칸에 지도 링크만 써 넣은 예전 3교시는 가게 이름이 아니라서 뺀다
             if (v.place() == null || v.place().isBlank() || PlaceLinks.isMapUrl(v.place())) {
                 continue;

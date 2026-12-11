@@ -261,7 +261,7 @@ public class PushNotifier {
         }
         List<Long> to = members.findAllById(met).stream()
                 .filter(m -> m.getStatus() == MemberStatus.ACTIVE)
-                .filter(m -> meetup.isOpenTo(m.getSchool().getId(), m.getCohort()))
+                .filter(m -> meetup.isOpenTo(m.getSchool().getId(), m.getCohort(), m.graduateSchoolName()))
                 .map(Member::getId).toList();
         return push.send(to, new PushMessage(PushType.MET, "함께했던 원우의 새 3교시",
                 meetup.getTitle() + " · " + WHEN.format(meetup.getMeetAt()) + " · " + meetup.getPlace(), path(meetup),
@@ -304,7 +304,7 @@ public class PushNotifier {
         if (cohort == null) {
             push.broadcast(schoolId, message, skip);
         } else {
-            push.broadcastCohort(schoolId, cohort, message, skip);
+            push.broadcastCohort(schoolId, cohort, meetup.getOnlyGraduateSchool(), message, skip);
         }
     }
 

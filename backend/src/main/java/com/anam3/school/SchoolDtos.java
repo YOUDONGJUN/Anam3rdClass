@@ -32,11 +32,13 @@ public final class SchoolDtos {
         }
     }
 
-    /** graduateSchool: 학교의 대학원과 다를 때만 값이 있다 */
-    public record DepartmentView(Long id, String name, String shortName, String graduateSchool, boolean active) {
+    /** graduateSchool · latestCohort: 학교의 대학원 · 최신 기수와 다를 때만 값이 있다 */
+    public record DepartmentView(Long id, String name, String shortName, String graduateSchool, Integer latestCohort,
+            boolean active) {
 
         public static DepartmentView from(Department d) {
-            return new DepartmentView(d.getId(), d.getName(), d.getShortName(), d.getGraduateSchool(), d.isActive());
+            return new DepartmentView(d.getId(), d.getName(), d.getShortName(), d.getGraduateSchool(),
+                    d.getLatestCohort(), d.isActive());
         }
     }
 
@@ -133,6 +135,11 @@ public final class SchoolDtos {
             /** 학교의 대학원과 다를 때만 (예: 공학대학원). 비우면 학교의 대학원 */
             @Size(max = 40, message = "대학원 이름은 40자까지 쓸 수 있어요")
             String graduateSchool,
+
+            /** 대학원마다 기수가 다를 때만 (예: 교육대학원 85기). 비우면 학교의 최신 기수 */
+            @Min(value = 1, message = "기수를 확인해 주세요")
+            @Max(value = 999, message = "기수를 확인해 주세요")
+            Integer latestCohort,
 
             /** 숨기기(false)·다시 보이기(true). 추가할 때는 비워도 된다 */
             Boolean active) {

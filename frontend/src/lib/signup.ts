@@ -4,7 +4,7 @@ export type SignupField = 'name' | 'cohort' | 'department' | 'password' | 'passw
 const LABELS: Record<SignupField, string> = {
   name: '이름',
   cohort: '기수',
-  department: '학과',
+  department: '대학원·학과',
   password: '비밀번호',
   'password-confirm': '비밀번호 확인',
   agree: '약관 동의',
@@ -27,8 +27,8 @@ export interface SignupValues {
 export function signupMissing(v: SignupValues): SignupField[] {
   const missing: SignupField[] = []
   if (!v.name.trim()) missing.push('name')
-  if (!v.cohort) missing.push('cohort')
   if (!v.departmentId) missing.push('department')
+  if (!v.cohort) missing.push('cohort')
   if (v.password !== null) {
     if (!v.password) missing.push('password')
     if (!v.confirm) missing.push('password-confirm')
@@ -45,7 +45,7 @@ export function signupMissingText(missing: SignupField[]): string {
 const FIELD_ERRORS: Record<SignupField, string> = {
   name: '이름을 적어 주세요',
   cohort: '기수를 골라 주세요',
-  department: '학과를 골라 주세요',
+  department: '대학원·학과를 골라 주세요',
   password: '비밀번호를 적어 주세요',
   'password-confirm': '비밀번호를 한 번 더 적어 주세요',
   agree: '약관에 동의해 주세요',

@@ -1,6 +1,7 @@
 package com.anam3.admin;
 
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.hasItems;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -195,7 +196,8 @@ class AdminApiTest extends ApiTestSupport {
         post("/api/admin/schools/" + yonsei + "/departments", manager, add).andExpect(status().isForbidden());
         post("/api/admin/schools/" + yonsei + "/departments", owner, add)
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$[1].departments[*].shortName").value(contains("인컴", "인공", "데사")));
+                .andExpect(jsonPath("$[1].departments[0].shortName").value("인컴"))
+                .andExpect(jsonPath("$[1].departments[-1].shortName").value("데사"));
 
         long ds = departmentId("YONSEI", "데사");
         String token = signup("sinchon@yonsei.ac.kr", "이신촌", 3, ds);
@@ -204,9 +206,10 @@ class AdminApiTest extends ApiTestSupport {
         // 숨기면 가입 화면에서 빠지고 새로 고를 수 없다. 이미 그 학과인 원우는 그대로
         put("/api/admin/departments/" + ds, owner, "{\"name\":\"데이터사이언스전공\",\"shortName\":\"데사\",\"active\":false}")
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[1].departments[2].active").value(false));
+                .andExpect(jsonPath("$[1].departments[?(@.shortName == '데사')].active").value(contains(false)));
         get("/api/auth/signup-options", null)
-                .andExpect(jsonPath("$.schools[1].departments[*].shortName").value(contains("인컴", "인공")));
+                .andExpect(jsonPath("$.schools[1].departments[*].shortName").value(hasItems("인컴", "인공")))
+                .andExpect(jsonPath("$.schools[1].departments[?(@.shortName == '데사')]").isEmpty());
         get("/api/me", token).andExpect(jsonPath("$.departmentShortLabel").value("데사"));
         String profileToken = verifyEmail(startSignup("sinchon2"), "sinchon2@yonsei.ac.kr");
         post("/api/auth/signup", null, profileJson(profileToken, "박신촌", 3, ds))

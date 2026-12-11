@@ -135,8 +135,8 @@ public class AccountService {
                 throw ApiException.badRequest("PROFILE_CHANGE_LIMIT",
                         "학과는 30일에 한 번 바꿀 수 있어요. " + DAY.format(editableAt) + "부터 다시 바꿀 수 있어요");
             }
-            schoolService.checkCohort(member.getSchool(), req.cohort());
             department = schoolService.requireDepartment(member.getSchool(), req.departmentId(), member.getDepartment());
+            schoolService.checkCohort(department, req.cohort());
             // 가입한 날 고친 것은 30일 제한을 시작하지 않는다
             member.changeOwnProfile(name, req.cohort(), department, now, !signupDay);
         } else if (!name.equals(member.getName())) {

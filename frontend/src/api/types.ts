@@ -157,6 +157,8 @@ export interface Department {
   shortName: string
   /** 학교의 대학원과 다를 때만 (예: 연세대 공학대학원). null 이면 학교의 대학원 */
   graduateSchool: string | null
+  /** 대학원마다 기수가 다를 때만 (예: 교육대학원). null 이면 학교의 최신 기수 */
+  latestCohort?: number | null
   /** false 면 숨긴 학과 (가입할 때 고를 수 없음, 관리 화면에서만 보인다) */
   active: boolean
 }

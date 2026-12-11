@@ -66,7 +66,7 @@ public class MeetupMapper {
 
     /** 지금 이 사람이 참여 버튼을 누를 수 있는지 (학교·기수 제한 포함) */
     static boolean joinableBy(Meetup m, LoginMember viewer, Instant now) {
-        return m.isJoinableAt(now) && m.isOpenTo(viewer.schoolId(), viewer.cohort());
+        return m.isJoinableAt(now) && m.isOpenTo(viewer.schoolId(), viewer.cohort(), viewer.graduateSchool());
     }
 
     public MeetupSummary toSummary(Meetup m, LoginMember viewer, boolean joined, Instant now) {
@@ -104,7 +104,7 @@ public class MeetupMapper {
         boolean manages = hosting || viewer.isOwner();
         // 정원이 차서 지금은 못 타지만, 자리가 나면 탈 수 있는 사람
         boolean canWait = !joined && !hosting && !blocked && m.isFull() && m.isTakingJoinsAt(now)
-                && m.isOpenTo(viewer.schoolId(), viewer.cohort());
+                && m.isOpenTo(viewer.schoolId(), viewer.cohort(), viewer.graduateSchool());
 
         List<PersonView> people = participations.stream()
                 .map(p -> person(p.getMember(), viewer, revealed, m.isHostedBy(p.getMember().getId()), p.getId()))

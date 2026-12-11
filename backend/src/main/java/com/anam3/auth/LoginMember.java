@@ -6,7 +6,7 @@ import com.anam3.member.MemberRole;
  * 컨트롤러에서 @AuthenticationPrincipal LoginMember me 로 받는 현재 로그인 사용자.
  * 요청마다 DB 에서 읽어 만든다 (JwtAuthenticationFilter) — 직책·기수·학교가 바뀌면 바로 반영된다.
  */
-public record LoginMember(Long id, MemberRole role, int cohort, Long schoolId) {
+public record LoginMember(Long id, MemberRole role, int cohort, Long schoolId, String graduateSchool) {
 
     /** 대학원장 (최고 관리자, 모든 학교) */
     public boolean isOwner() {

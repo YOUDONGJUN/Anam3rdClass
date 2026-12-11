@@ -187,9 +187,9 @@ public class MeetupService {
         boolean allCohorts = viewer.isStaff();
         Set<Long> hidden = hiddenHostIds(viewer);
         List<Meetup> found = "past".equals(scope)
-                ? meetups.findPastConfirmed(now, federated, viewer.schoolId(), viewer.cohort(), allCohorts,
+                ? meetups.findPastConfirmed(now, federated, viewer.schoolId(), viewer.cohort(), viewer.graduateSchool(), allCohorts,
                         PageRequest.of(0, clampLimit(limit)))
-                : meetups.findUpcoming(now, federated, viewer.schoolId(), viewer.cohort(), allCohorts,
+                : meetups.findUpcoming(now, federated, viewer.schoolId(), viewer.cohort(), viewer.graduateSchool(), allCohorts,
                         PageRequest.of(0, LIST_LIMIT)).stream()
                         .filter(m -> m.statusAt(now) != MeetupStatus.FAILED) // 무산된 3교시는 조용히 숨긴다
                         .toList();
@@ -547,13 +547,13 @@ public class MeetupService {
     public List<PlaceSuggestion> popularPlaces(LoginMember viewer) {
         Instant since = clock.instant().minus(PLACE_WINDOW);
         // 장소 칸에 지도 링크만 써 넣은 3교시는 추천에서 뺀다 (가게 이름이 아니라서)
-        List<String> names = meetups.findPopularPlaces(viewer.schoolId(), viewer.cohort(), since,
+        List<String> names = meetups.findPopularPlaces(viewer.schoolId(), viewer.cohort(), viewer.graduateSchool(), since,
                 PageRequest.of(0, PLACE_LIMIT)).stream().filter(n -> !PlaceLinks.isMapUrl(n)).toList();
         if (names.isEmpty()) {
             return List.of();
         }
         Map<String, Meetup> located = new HashMap<>();
-        for (Meetup m : meetups.findLocatedByPlaces(viewer.schoolId(), viewer.cohort(), names)) {
+        for (Meetup m : meetups.findLocatedByPlaces(viewer.schoolId(), viewer.cohort(), viewer.graduateSchool(), names)) {
             located.putIfAbsent(m.getPlace(), m); // 최근 것부터 온다
         }
         return names.stream().map(name -> {
@@ -683,7 +683,7 @@ public class MeetupService {
     private void changeAudience(Meetup meetup, MeetupAudience audience, Instant now) {
         for (Participation p : participations.findWithMember(meetup.getId())) {
             Member m = p.getMember();
-            if (!meetup.wouldBeOpenTo(audience, m.getSchool().getId(), m.getCohort())) {
+            if (!meetup.wouldBeOpenTo(audience, m.getSchool().getId(), m.getCohort(), m.graduateSchoolName())) {
                 String who = meetup.isOfSchool(m.getSchool().getId()) ? "다른 기수" : "다른 학교";
                 String to = audience == MeetupAudience.COHORT ? "'우리 기수만'으로" : "'우리 학교'로";
                 throw ApiException.badRequest("AUDIENCE_NARROWER", who + " 원우가 이미 참여해서 " + to + " 바꿀 수 없어요");
@@ -923,7 +923,7 @@ public class MeetupService {
 
     /** 참여·빈자리 대기 공통: 학교·기수, 취소, 차단, 마감 */
     private void checkJoinRules(LoginMember viewer, Meetup meetup, Instant now) {
-        if (!meetup.isOpenTo(viewer.schoolId(), viewer.cohort())) {
+        if (!meetup.isOpenTo(viewer.schoolId(), viewer.cohort(), viewer.graduateSchool())) {
             throw closedTo(meetup);
         }
         if (meetup.isCanceled()) {
@@ -952,7 +952,7 @@ public class MeetupService {
         if (!meetup.isOfSchool(viewer.schoolId())) {
             return false;
         }
-        return viewer.isStaff() || meetup.isOpenToCohort(viewer.cohort());
+        return viewer.isStaff() || meetup.isOpenToCohort(viewer.cohort(), viewer.graduateSchool());
     }
 
     /** 나와 차단 관계(내가 차단했거나 나를 차단한)인 사람들 */
@@ -988,8 +988,9 @@ public class MeetupService {
     /** 다른 학교 전용이면 SCHOOL_ONLY, 같은 학교의 다른 기수 전용이면 COHORT_ONLY */
     private static ApiException closedTo(Meetup meetup) {
         if (meetup.getOnlyCohort() != null) {
+            String grad = meetup.getOnlyGraduateSchool() == null ? "" : meetup.getOnlyGraduateSchool() + " ";
             return new ApiException(HttpStatus.FORBIDDEN, "COHORT_ONLY",
-                    meetup.getSchool().getShortName() + " " + meetup.getOnlyCohort() + "기 전용 3교시예요");
+                    meetup.getSchool().getShortName() + " " + grad + meetup.getOnlyCohort() + "기 전용 3교시예요");
         }
         return new ApiException(HttpStatus.FORBIDDEN, "SCHOOL_ONLY",
                 meetup.getSchool().getShortName() + " 원우만 참여하는 3교시예요");

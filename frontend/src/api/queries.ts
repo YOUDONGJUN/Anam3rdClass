@@ -885,6 +885,8 @@ export interface DepartmentInput {
   shortName: string
   /** 비우면 학교의 대학원 */
   graduateSchool: string
+  /** 비우면(null) 학교의 최신 기수 */
+  latestCohort: number | null
   active?: boolean
 }
 

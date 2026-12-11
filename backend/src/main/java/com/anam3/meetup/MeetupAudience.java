@@ -6,6 +6,6 @@ public enum MeetupAudience {
     SCHOOL,
     /** 우리 학교 + 같은 기수만 */
     COHORT,
-    /** 연합: IT연합회 다섯 학교 누구나 */
+    /** 연합: 가입한 모든 학교 누구나 */
     ALL
 }

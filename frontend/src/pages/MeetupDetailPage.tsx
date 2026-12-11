@@ -720,7 +720,7 @@ export function MeetupDetailPage() {
                 {/* 배지와 설명이 같은 말을 두 번 해서 한 줄로 */}
                 <dd className="text-sm text-ink-3">
                   <b className="font-bold text-ink">{m.audience === 'ALL' ? '연합' : `${m.onlyCohort}기 전용`}</b>
-                  {m.audience === 'ALL' ? ' · IT연합회 학교 누구나 참여해요' : ' · 다른 기수는 못 봐요'}
+                  {m.audience === 'ALL' ? ' · 모든 학교 원우가 참여해요' : ' · 다른 기수는 못 봐요'}
                 </dd>
               </div>
             )}

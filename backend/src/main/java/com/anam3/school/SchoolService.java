@@ -93,7 +93,7 @@ public class SchoolService {
     @Transactional(readOnly = true)
     public School requireForEmail(String email) {
         return findForEmail(email).orElseThrow(() -> ApiException.badRequest("SCHOOL_EMAIL_REQUIRED",
-                "IT연합회 학교 이메일만 쓸 수 있어요 (" + String.join(", ", domainList()) + ")"));
+                "가입할 수 있는 학교 이메일이 아니에요 (" + String.join(", ", domainList()) + ")"));
     }
 
     /** 가입할 때 고를 학과(숨기지 않은)가 있는지 */
@@ -123,9 +123,9 @@ public class SchoolService {
         return department;
     }
 
-    /** 1기 ~ 이 학교의 최신 기수만 허용 */
-    public void checkCohort(School school, int cohort) {
-        if (cohort < 1 || cohort > school.getLatestCohort()) {
+    /** 1기 ~ 이 학과(대학원)의 최신 기수만 허용 — 학과에 따로 없으면 학교의 최신 기수 */
+    public void checkCohort(Department department, int cohort) {
+        if (cohort < 1 || cohort > department.cohortLimit()) {
             throw ApiException.badRequest("INVALID_COHORT", "기수를 확인해 주세요");
         }
     }
@@ -189,7 +189,8 @@ public class SchoolService {
     public Department addDepartment(LoginMember actor, Long schoolId, DepartmentRequest req) {
         School school = require(schoolId);
         Department saved = departments.save(new Department(school, req.name().strip(), req.shortName().strip(),
-                blankToNull(req.graduateSchool()), departments.maxSortOrder(schoolId) + 1, clock.instant()));
+                blankToNull(req.graduateSchool()), req.latestCohort(), departments.maxSortOrder(schoolId) + 1,
+                clock.instant()));
         actionLog.record(actor, AdminAction.Type.ADD_DEPARTMENT, null, null,
                 school.getShortName() + " · " + saved.getName());
         return saved;
@@ -200,7 +201,7 @@ public class SchoolService {
                 .orElseThrow(() -> ApiException.notFound("학과를 찾을 수 없어요"));
         boolean wasActive = department.isActive();
         department.update(req.name().strip(), req.shortName().strip(), blankToNull(req.graduateSchool()),
-                req.active() == null ? department.isActive() : req.active());
+                req.latestCohort(), req.active() == null ? department.isActive() : req.active());
         String shown = wasActive == department.isActive() ? "" : department.isActive() ? " · 다시 보이기" : " · 숨기기";
         actionLog.record(actor, AdminAction.Type.EDIT_DEPARTMENT, null, null,
                 department.getSchool().getShortName() + " · " + department.getName() + shown);

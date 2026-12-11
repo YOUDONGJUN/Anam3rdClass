@@ -120,7 +120,7 @@ class AuthApiTest extends ApiTestSupport {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("SCHOOL_EMAIL_REQUIRED"))
                 .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.startsWith(
-                        "IT연합회 학교 이메일만 쓸 수 있어요 (@korea.ac.kr, @yonsei.ac.kr")));
+                        "가입할 수 있는 학교 이메일이 아니에요 (@korea.ac.kr, @yonsei.ac.kr")));
         requestCode(signupToken, "not-an-email")
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
@@ -373,7 +373,8 @@ class AuthApiTest extends ApiTestSupport {
                 .andExpect(jsonPath("$.schools[0].code").value("KU"))
                 .andExpect(jsonPath("$.schools[0].latestCohort").value(62))
                 .andExpect(jsonPath("$.schools[0].emailDomains[0].domain").value("korea.ac.kr"))
-                .andExpect(jsonPath("$.schools[0].departments.length()").value(3))
+                // 고려대: SW·AI융합대학원 전공 셋 + 그 외 전공 + 다른 특수대학원 열셋 (V43)
+                .andExpect(jsonPath("$.schools[0].departments.length()").value(17))
                 .andExpect(jsonPath("$.schools[0].departments[0].name").value("소프트웨어보안학과"))
                 .andExpect(jsonPath("$.schools[0].departments[0].shortName").value("소보"))
                 .andExpect(jsonPath("$.schools[2].emailDomains[*].domain").value(

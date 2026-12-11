@@ -207,8 +207,8 @@ public class AdminService {
         Member member = load(memberId);
         requireManageable(viewer, member);
         School school = member.getSchool();
-        schoolService.checkCohort(school, req.cohort());
         Department department = schoolService.requireDepartment(school, req.departmentId(), member.getDepartment());
+        schoolService.checkCohort(department, req.cohort());
         String changes = profileChanges(member, req.name().strip(), req.cohort(), department);
         member.updateProfile(req.name().strip(), req.cohort(), department);
         if (changes != null) {

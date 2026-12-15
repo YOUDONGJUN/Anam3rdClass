@@ -3,6 +3,7 @@ package com.anam3.push;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.empty;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -11,6 +12,7 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
 
 import com.anam3.support.ApiTestSupport;
 
@@ -431,5 +433,15 @@ class PushApiTest extends ApiTestSupport {
                 .andExpect(jsonPath("$[0].target.package_name").value("kr.anam3.app"))
                 .andExpect(jsonPath("$[0].target.sha256_cert_fingerprints[0]").value(
                         "14:6D:E9:83:C5:73:06:50:D8:EE:B9:95:2F:34:FC:64:16:A0:83:42:E6:1D:BE:A8:8A:04:96:B2:3F:CF:44:E5"));
+    }
+
+    @Test
+    void 아이폰_유니버설_링크_확인_파일() throws Exception {
+        get("/.well-known/apple-app-site-association", null)
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.applinks.details[0].appIDs[0]").value("ABCDE12345.kr.anam3.app"))
+                .andExpect(jsonPath("$.applinks.details[0].components[0]['/']").value("/meetups/*"))
+                .andExpect(jsonPath("$.applinks.details[0].components[1]['/']").value("/notices/*"));
     }
 }

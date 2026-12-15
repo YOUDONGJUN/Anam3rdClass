@@ -15,8 +15,9 @@ Mac 이 없어서 서명 준비는 윈도우에서 스크립트로, 빌드·서�
    python frontend/ios/signing-setup.py --key-id <키 ID> --issuer-id <발급자 ID> --p8 <.p8 경로> --set-github-secrets
    ```
    만든 파일(인증서 개인 키 포함)은 `~/anam3-keys/ios/` 에 저장돼요 — 저장소 밖, 따로 백업
-   - 번들 ID 에 **푸시 알림 · Apple 로그인** 기능도 켜요 (프로파일에 권한이 들어가야 해서 프로파일보다 먼저)
-   - 기능을 켜기 전에 만든 프로파일이면 `--force` 로 다시 만들어요 (업로드 워크플로가 권한이 없으면 알려 줘요)
+   - 번들 ID 에 **푸시 알림 · Apple 로그인 · 연결된 도메인** 기능도 켜요 (프로파일에 권한이 들어가야 해서 프로파일보다 먼저)
+   - 기능을 켜기 전에 만든 프로파일이면 `--profile-only` 로 프로파일만 다시 만들어요 (인증서는 그대로, Secret 은 `IOS_PROFILE` 만 바꿔요).
+     업로드 워크플로가 권한이 없으면 알려 줘요
 3. **푸시 · Apple 로그인 키** (서버용, API 로는 못 만들어서 손으로):
    developer.apple.com › Certificates, Identifiers & Profiles › **Keys** › **+**
    - 이름 아무거나, **Apple Push Notifications service (APNs)** 와 **Sign in with Apple** 둘 다 체크
@@ -55,6 +56,13 @@ GitHub › Actions › **iOS 앱스토어 업로드** › Run workflow → 10~30
   - 이름은 Apple 에서 받아 가입 화면에서 다시 묻지 않아요 (심사 지침 4.0 — Apple 로그인 뒤 이름·이메일을 또 묻지 않기).
     Apple 은 처음 로그인할 때만 이름을 주고, 이름을 안 줬거나 규칙(한글·영문 2~20자)에 안 맞으면 그때만 물어요
   - 심사관은 학교 메일이 없어요 → 재학 인증 칸에 심사용 계정 메일을 넣으면 메일 없이 고정 코드로 통과하고, 그 계정에 Apple 이 이어져요
+- **유니버설 링크**: 체크인 QR · 공유한 3교시 링크(`https://anam3.onrender.com/meetups/…`)를 폰 카메라나 카톡에서 누르면
+  사파리 대신 앱이 열려요. 서버의 `/.well-known/apple-app-site-association`(`APPLE_TEAM_ID` 필요)과
+  앱의 `applinks:anam3.onrender.com` 권한이 짝이에요. 권한은 프로파일에 **연결된 도메인**이 있을 때만 워크플로가 붙여요
+  (없으면 경고만 남기고 링크는 사파리로 열려요 → 아래 명령으로 프로파일만 다시 만들고 다시 올리면 돼요)
+  ```
+  python frontend/ios/signing-setup.py --key-id <키 ID> --issuer-id <발급자 ID> --p8 <.p8 경로> --profile-only --set-github-secrets
+  ```
 - 두 기능은 권한(`App.entitlements`)이 필요해서 업로드 워크플로가 붙여요. 서명 없이 만드는 설치 파일(ios.yml)에는 없어서
   앱이 알림을 "못 씀"으로 보여 주고 Apple 버튼도 숨겨요 (`Info.plist` `AnamStoreBuild`)
 

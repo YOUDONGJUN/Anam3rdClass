@@ -157,6 +157,19 @@ public record AppProperties(Jwt jwt, Owner owner, Kakao kakao, Mail mail, Cors c
         return apple;
     }
 
+    /** 아이폰 유니버설 링크 확인용 앱 ID "팀ID.번들ID" (팀 ID 가 없거나 이상하면 null) */
+    public String iosAppId() {
+        if (apple == null || isBlank(apple.teamId())) {
+            return null;
+        }
+        String team = apple.teamId().strip().toUpperCase(Locale.ROOT);
+        if (!team.matches("[0-9A-Z]{10}")) {
+            return null;
+        }
+        String bundle = isBlank(apple.bundleId()) ? "kr.anam3.app" : apple.bundleId().strip();
+        return team + "." + bundle;
+    }
+
     public boolean apnsSandbox() {
         return apple != null && Boolean.TRUE.equals(apple.apnsSandbox());
     }

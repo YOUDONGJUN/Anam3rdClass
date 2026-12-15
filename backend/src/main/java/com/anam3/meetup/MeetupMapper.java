@@ -8,6 +8,7 @@ import org.springframework.stereotype.Component;
 import com.anam3.auth.LoginMember;
 import com.anam3.common.NameMasker;
 import com.anam3.feedback.FeedbackDtos.FeedbackPrompt;
+import com.anam3.meetup.MeetupDtos.CheckinInfo;
 import com.anam3.meetup.MeetupDtos.MeetupDetail;
 import com.anam3.meetup.MeetupDtos.MeetupSummary;
 import com.anam3.meetup.MeetupDtos.PersonView;
@@ -106,9 +107,13 @@ public class MeetupMapper {
         boolean canWait = !joined && !hosting && !blocked && m.isFull() && m.isTakingJoinsAt(now)
                 && m.isOpenTo(viewer.schoolId(), viewer.cohort(), viewer.graduateSchool());
 
+        // 체크인은 성사된 3교시를 함께하기로 한 원우끼리만 본다
+        boolean seesCheckin = joined && CheckinService.available(m);
         List<PersonView> people = participations.stream()
-                .map(p -> person(p.getMember(), viewer, revealed, m.isHostedBy(p.getMember().getId()), p.getId()))
+                .map(p -> person(p.getMember(), viewer, revealed, m.isHostedBy(p.getMember().getId()), p.getId(),
+                        seesCheckin && p.isCheckedIn()))
                 .toList();
+        CheckinInfo checkin = seesCheckin ? checkinInfo(m, participations, viewer, now) : null;
 
         return new MeetupDetail(
                 m.getId(), m.getTitle(), m.getDescription(), m.getPlace(), m.getCategories(), m.getPurposes(),
@@ -147,7 +152,19 @@ public class MeetupMapper {
                 m.getRegion(),
                 series.info(m, viewer),
                 m.getPlaceConfirmedAt(),
-                m.getPlaceUrl());
+                m.getPlaceUrl(),
+                checkin);
+    }
+
+    private static CheckinInfo checkinInfo(Meetup m, List<Participation> participations, LoginMember viewer,
+            Instant now) {
+        boolean mine = participations.stream()
+                .anyMatch(p -> p.getMember().getId().equals(viewer.id()) && p.isCheckedIn());
+        int count = (int) participations.stream().filter(Participation::isCheckedIn).count();
+        boolean used = participations.stream()
+                .anyMatch(p -> p.isCheckedIn() && !m.isHostedBy(p.getMember().getId()));
+        return new CheckinInfo(CheckinService.isOpen(m, now), CheckinService.opensAt(m), CheckinService.closesAt(m),
+                mine, count, used);
     }
 
     /** 다른 화면(정산)에서 사람을 보여줄 때. 공개 규칙은 3교시와 같다 */
@@ -156,6 +173,11 @@ public class MeetupMapper {
     }
 
     private PersonView person(Member member, LoginMember viewer, boolean revealed, boolean host, Long ref) {
+        return person(member, viewer, revealed, host, ref, false);
+    }
+
+    private PersonView person(Member member, LoginMember viewer, boolean revealed, boolean host, Long ref,
+            boolean checkedIn) {
         boolean me = member.getId().equals(viewer.id());
         boolean owner = member.isOwner();
         // 탈퇴한 원우는 이름이 이미 지워져 "탈퇴한 원우"로만 보인다
@@ -163,6 +185,6 @@ public class MeetupMapper {
         String name = showReal ? member.getName() : NameMasker.mask(member.getName());
         return new PersonView(name, member.cohortLabel(), member.departmentShortLabel(),
                 SchoolTag.from(member.getSchool()), me, host, owner, !showReal, ref,
-                ranking.crowns().getOrDefault(member.getId(), List.of()), member.isWithdrawn());
+                ranking.crowns().getOrDefault(member.getId(), List.of()), member.isWithdrawn(), checkedIn);
     }
 }

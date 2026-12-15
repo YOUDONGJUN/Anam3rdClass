@@ -252,6 +252,29 @@ export interface PersonView {
   crowns: RankingCategory[]
   /** 탈퇴한 원우 (이름이 "탈퇴한 원우") */
   withdrawn: boolean
+  /** 현장 체크인했는지 (성사된 3교시를 함께한 원우에게만 · 예전 서버는 없다) */
+  checkedIn?: boolean
+}
+
+/**
+ * 현장 체크인 (성사된 3교시를 함께하기로 한 원우에게만, 아니면 null).
+ * open: 지금 체크인할 수 있음 (모이기 30분 전 ~ 모인 뒤 3시간) · used: 연 사람 말고 누가 체크인했음
+ */
+export interface CheckinInfo {
+  open: boolean
+  opensAt: string
+  closesAt: string
+  checkedIn: boolean
+  count: number
+  used: boolean
+}
+
+/** 연 사람 폰에 띄우는 체크인 숫자 (30초마다 바뀐다) */
+export interface CheckinCode {
+  code: string
+  expiresAt: string
+  checkedIn: number
+  total: number
 }
 
 export interface MeetupSummary {
@@ -308,6 +331,8 @@ export interface MeetupDetail extends MeetupSummary {
   placeConfirmedAt?: string | null
   /** 장소의 지도 링크 (카카오맵 · 네이버지도). 있으면 [지도 보기]가 바로 연다 (없으면 null · 예전 서버는 없다) */
   placeUrl?: string | null
+  /** 현장 체크인 (성사된 3교시를 함께하기로 한 원우에게만 · 예전 서버는 없다) */
+  checkin?: CheckinInfo | null
   participants: PersonView[]
   revealed: boolean
   openChatUrl: string | null

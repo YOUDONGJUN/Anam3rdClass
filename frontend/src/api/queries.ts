@@ -3,6 +3,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClie
 import { useAuth } from '../auth/AuthContext'
 import { api, setToken } from './client'
 import type {
+  CheckinCode,
   About,
   AdminMetrics,
   DbBackupList,
@@ -195,6 +196,27 @@ export function useMeetup(id: number) {
     queryKey: keys.meetup(id),
     queryFn: () => api<MeetupDetail>(`/api/meetups/${id}`),
     refetchInterval: 30_000,
+  })
+}
+
+/** 연 사람: 체크인 숫자 (30초마다 바뀌고 체크인한 수도 늘어서 자주 다시 받는다) */
+export function useCheckinCode(id: number, enabled: boolean) {
+  return useQuery({
+    queryKey: ['checkin-code', id],
+    queryFn: () => api<CheckinCode>(`/api/meetups/${id}/checkin`),
+    enabled,
+    refetchInterval: 3_000,
+    gcTime: 0,
+  })
+}
+
+/** 함께하기로 한 원우: 연 사람 폰의 숫자로 체크인 */
+export function useCheckIn(id: number) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (code: string) =>
+      api<{ checkedIn: boolean }>(`/api/meetups/${id}/checkin`, { method: 'POST', body: { code } }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.meetup(id) }),
   })
 }
 

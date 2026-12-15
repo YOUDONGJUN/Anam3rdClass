@@ -47,6 +47,14 @@ export function noShowCandidates(people: PersonView[]): PersonView[] {
   return people.filter((p) => !p.me && p.ref !== null && !p.withdrawn)
 }
 
+/** 체크인을 쓴 3교시: 체크인하지 않은 원우를 "안 온 원우"에 미리 골라 둔다 (고른 사람이 빼면 된다) */
+export function noShowPrefill(people: PersonView[], checkinUsed: boolean | undefined): number[] {
+  if (!checkinUsed) return []
+  return noShowCandidates(people)
+    .filter((p) => p.checkedIn === false)
+    .map((p) => p.ref!)
+}
+
 /** 나 말고 둘 이상과 함께했을 때만 묻는다 — 둘이 만났는데 한 명이 안 왔으면 "안 모였어요"라서 */
 export function asksNoShow(people: PersonView[]): boolean {
   return noShowCandidates(people).length >= 2

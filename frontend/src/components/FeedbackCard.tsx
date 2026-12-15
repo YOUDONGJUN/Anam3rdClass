@@ -4,7 +4,7 @@ import { useSubmitFeedback } from '../api/queries'
 import type { FeedbackInput, FeedbackRating, MeetupDetail } from '../api/types'
 import { feedbackDeadline } from '../lib/feedback'
 import { formatDayLabel } from '../lib/time'
-import { asksNoShow } from '../lib/feedback'
+import { asksNoShow, noShowPrefill } from '../lib/feedback'
 import { NoShowPicker } from './NoShowPicker'
 import { RATING_CHOICES } from './ratingChoices'
 import { buttonClass, cardClass } from './styles'
@@ -43,6 +43,7 @@ export function FeedbackCard({ m, now }: { m: MeetupDetail; now: Date }) {
   const deadline = feedbackDeadline(m.feedback.until, now)
   // 나 말고 둘 이상과 함께했으면 "안 온 원우"도 묻는다
   const asksAbsent = asksNoShow(m.participants)
+  const prefill = noShowPrefill(m.participants, m.checkin?.used)
 
   function rated(value: FeedbackRating, noShowRefs: number[] = []) {
     send(
@@ -119,8 +120,14 @@ export function FeedbackCard({ m, now }: { m: MeetupDetail; now: Date }) {
         <>
           <p className="mt-1.5 text-[15px] leading-relaxed text-ink-2">
             안 온 원우가 있었나요? 익명이에요. 두 명 이상이 고른 원우만 출석에서 빠지고, 본인에게는 알리지 않아요.
+            {prefill.length > 0 && ' 체크인하지 않은 원우를 미리 골라 뒀어요. 왔으면 빼 주세요.'}
           </p>
-          <NoShowPicker people={m.participants} pending={submit.isPending} onSubmit={(refs) => rated(rating, refs)} />
+          <NoShowPicker
+            people={m.participants}
+            initial={prefill}
+            pending={submit.isPending}
+            onSubmit={(refs) => rated(rating, refs)}
+          />
         </>
       )}
 

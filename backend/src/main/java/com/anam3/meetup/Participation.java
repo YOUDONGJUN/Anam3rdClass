@@ -40,6 +40,10 @@ public class Participation {
     @Column(name = "no_show", nullable = false)
     private boolean noShow;
 
+    /** 현장 체크인: 모임 자리에서 연 사람 폰의 QR · 4자리 숫자로 왔다고 남긴 때 (안 했으면 null) */
+    @Column(name = "checked_in_at")
+    private Instant checkedInAt;
+
     protected Participation() {
     }
 
@@ -71,5 +75,15 @@ public class Participation {
 
     public boolean isNoShow() {
         return noShow;
+    }
+
+    public void checkIn(Instant now) {
+        if (checkedInAt == null) {
+            this.checkedInAt = now;
+        }
+    }
+
+    public boolean isCheckedIn() {
+        return checkedInAt != null;
     }
 }

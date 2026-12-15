@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.anam3.common.RateLimiter;
 import com.anam3.common.RateLimits;
 import com.anam3.meetup.Meetup;
+import com.anam3.meetup.MeetupInviteRepository;
 import com.anam3.meetup.MeetupRepository;
 import com.anam3.meetup.ParticipationRepository;
 import com.anam3.member.Member;
@@ -70,13 +71,15 @@ public class PushNotifier {
     private final MemberBlockRepository blocks;
     private final MemberRepository members;
     private final MeetupAlertFilterService alertFilters;
+    private final MeetupInviteRepository invites;
     private final Clock clock;
     private final RateLimiter announcementsPerHost;
 
     public PushNotifier(PushService push, ParticipationRepository participations, MeetupRepository meetups,
             NoticeRepository notices, SettlementRepository settlements, SettlementShareRepository settlementShares,
-            MemberBlockRepository blocks, MemberRepository members, MeetupAlertFilterService alertFilters, Clock clock,
-            RateLimits limits) {
+            MemberBlockRepository blocks, MemberRepository members, MeetupAlertFilterService alertFilters,
+            MeetupInviteRepository invites, Clock clock, RateLimits limits) {
+        this.invites = invites;
         this.members = members;
         this.alertFilters = alertFilters;
         this.push = push;
@@ -231,6 +234,10 @@ public class PushNotifier {
      */
     public void opened(Meetup meetup) {
         if (!announcementsPerHost.tryAcquire(String.valueOf(meetup.getHost().getId()), clock.instant())) {
+            // 하루 알림 수를 넘겨도 다시 모이기로 직접 부른 원우에게는 보낸다 (밤이면 보내지 않는다)
+            if (!QuietHours.contains(clock.instant())) {
+                invited(meetup, hostAndBlocked(meetup));
+            }
             return;
         }
         if (QuietHours.contains(clock.instant())) {
@@ -242,6 +249,8 @@ public class PushNotifier {
 
     private void announce(Meetup meetup) {
         Set<Long> except = hostAndBlocked(meetup);
+        // 다시 모이기로 부른 원우에게는 "다시 모여요"를 먼저 (받은 사람은 아래 알림에서 뺀다)
+        except.addAll(invited(meetup, except));
         // 함께했던 원우에게는 "함께했던 원우의 새 3교시"로 먼저 (받은 사람은 학교 전체 알림에서 뺀다 — 두 번 울리지 않게)
         except.addAll(metOpened(meetup, except));
         if (meetup.isFederated()) {
@@ -249,6 +258,18 @@ public class PushNotifier {
         } else {
             schoolOpened(meetup, except);
         }
+    }
+
+    /** 다시 모이기: 연 사람이 지난 3교시에서 골라 부른 원우에게. 이름은 넣지 않는다. 알림을 받는 사람들을 돌려준다 */
+    private Set<Long> invited(Meetup meetup, Set<Long> except) {
+        List<Long> to = invites.findMemberIds(meetup.getId()).stream().filter(id -> !except.contains(id)).toList();
+        if (to.isEmpty()) {
+            return Set.of();
+        }
+        return push.send(to, new PushMessage(PushType.MET, "다시 모여요",
+                "지난번 원우들과 다시 · " + meetup.getTitle() + " · " + WHEN.format(meetup.getMeetAt()) + " · "
+                        + meetup.getPlace(),
+                path(meetup), "meetup-" + meetup.getId()));
     }
 
     /** 한 해 동안 연 사람과 실제로 모였던 원우 중 이 3교시를 볼 수 있는 사람에게. 알림을 받는 사람들을 돌려준다 */

@@ -17,10 +17,11 @@ import {
 } from 'lucide-react'
 import { ApiError } from '../api/client'
 import { useCreateMeetup, useMeetup, useMyMeetups, usePlaceCollection, usePopularPlaces, useUpdateMeetup } from '../api/queries'
-import type { GeoPoint, MeetupAudience, MeetupCategory, MeetupDetail, PlaceSuggestion } from '../api/types'
+import type { GeoPoint, MeetupAudience, MeetupCategory, MeetupDetail, PersonView, PlaceSuggestion } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
 import { LineGauge } from '../components/LineGauge'
 import { OverlapNote } from '../components/OverlapNote'
+import { RegroupPicker } from '../components/RegroupPicker'
 import { Button, ErrorState, Field, FormError, Spinner } from '../components/ui'
 import { cardClass, inputClass } from '../components/styles'
 import { useToast } from '../components/toastContext'
@@ -28,6 +29,7 @@ import { addPurposes, CATEGORY, CATEGORY_ORDER, chatLinkLocked, findOverlap, fit
 import { confirmLeave, readSaved, useLeaveGuard, writeSaved } from '../lib/leaveGuard'
 import { mapSiteOf } from '../lib/map'
 import { mergePlaces, type PlaceValue } from '../lib/places'
+import { regroupCandidates } from '../lib/regroup'
 import { PlaceCollectionSheet } from '../components/PlaceCollectionSheet'
 import type { PlacePickState } from './PlacesPage'
 import { PlacePicker } from '../components/PlacePicker'
@@ -343,8 +345,11 @@ function MeetupForm({
   draftKey,
   fromHand,
   chatLocked,
+  regroup,
 }: {
   initial: FormValues & { id?: number; leadMinutes?: number; meetAtIso?: string }
+  /** 다시 모이기: 지난 3교시 번호와 다시 부를 수 있는 원우 */
+  regroup?: { from: number; people: PersonView[] }
   editing: boolean
   /** "오늘 한잔?" 손든 원우 알림에서 열었다 — 열면 손든 다른 원우에게 알린다 */
   fromHand?: boolean
@@ -381,6 +386,7 @@ function MeetupForm({
   const create = useCreateMeetup()
   const update = useUpdateMeetup(initial.id ?? 0)
   const [v, setV] = useState<FormValues>(initial)
+  const [invited, setInvited] = useState<number[]>(() => regroup?.people.map((p) => p.ref!) ?? [])
   const [error, setError] = useState<string | null>(null)
   /** 오류가 난 칸: 그 칸 아래에 알려 주고 그 칸으로 데려간다 (없으면 제출 버튼 위에) */
   const [errorField, setErrorField] = useState<ErrorField | null>(null)
@@ -505,6 +511,7 @@ function MeetupForm({
         feePrepaid: fee !== null && v.feePrepaid,
         repeatWeekly: v.repeatWeekly === true,
         fromHand: fromHand === true,
+        ...(regroup ? { regroupFrom: regroup.from, regroupRefs: invited } : {}),
       })
       setSaved(true)
       if (draftKey) writeSaved(draftKey, null)
@@ -885,6 +892,8 @@ function MeetupForm({
         </>
       )}
 
+      {regroup && <RegroupPicker people={regroup.people} picked={invited} onChange={setInvited} />}
+
       {/* 칸에 딸린 오류는 그 칸에서 보여 준다. 여기에는 서버에서 온 오류만 */}
       <FormError message={errorField ? null : error} />
 
@@ -1103,10 +1112,22 @@ function CopyMeetupPage({ from }: { from: number }) {
   const { data, isPending } = useMeetup(from)
   if (isPending) return <Spinner />
   if (!data) return <NewMeetupPage audience="SCHOOL" />
+  const people = regroupCandidates(data)
   return (
     <div className="max-w-2xl">
-      <Header title="다시 열기" sub="지난 3교시 내용을 가져왔어요. 시간만 정하면 돼요" />
-      <MeetupForm initial={copyFrom(data, defaults(data.audience))} editing={false} />
+      <Header
+        title={people.length > 0 ? '다시 모이기' : '다시 열기'}
+        sub={
+          people.length > 0
+            ? '지난 3교시 내용을 가져왔어요. 시간을 정하고 함께한 원우를 다시 불러요'
+            : '지난 3교시 내용을 가져왔어요. 시간만 정하면 돼요'
+        }
+      />
+      <MeetupForm
+        initial={copyFrom(data, defaults(data.audience))}
+        editing={false}
+        regroup={people.length > 0 ? { from: data.id, people } : undefined}
+      />
     </div>
   )
 }

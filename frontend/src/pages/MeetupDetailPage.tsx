@@ -60,6 +60,7 @@ import { Button, ErrorState, Spinner } from '../components/ui'
 import { buttonClass, cardClass } from '../components/styles'
 import { useRaisedToasts, useToast } from '../components/toastContext'
 import { useConfirm } from '../components/confirmContext'
+import { regroupCandidates } from '../lib/regroup'
 import { useElementHeight, useNow } from '../lib/hooks'
 import { buildIcs, downloadIcs, googleCalendarUrl, type CalendarEvent } from '../lib/calendar'
 import { readRevealSeen, shouldReveal } from '../lib/reveal'
@@ -894,7 +895,15 @@ export function MeetupDetailPage() {
           )}
           {canReopen && (
             <Link to={`/meetups/new?from=${m.id}`} className={buttonClass('secondary', 'md')}>
-              <Copy className="size-4" aria-hidden />이 3교시 다시 열기
+              {regroupCandidates(m).length > 0 ? (
+                <>
+                  <Users className="size-4" aria-hidden />이 원우들과 다시 모이기
+                </>
+              ) : (
+                <>
+                  <Copy className="size-4" aria-hidden />이 3교시 다시 열기
+                </>
+              )}
             </Link>
           )}
           {/* 못 가게 된 연 사람: 취소하지 말고 함께하는 원우에게 넘기기 */}

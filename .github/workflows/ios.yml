@@ -50,7 +50,7 @@ jobs:
           mkdir -p build/ipa/Payload
           cp -R build/ios/Build/Products/Release-iphoneos/App.app build/ipa/Payload/
           cd build/ipa && zip -qry ../anam3-ios-v${{ steps.version.outputs.v }}.ipa Payload
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: anam3-ios-v${{ steps.version.outputs.v }}
           path: frontend/build/anam3-ios-v${{ steps.version.outputs.v }}.ipa

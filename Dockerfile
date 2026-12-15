@@ -13,7 +13,11 @@ FROM eclipse-temurin:25-jdk AS api
 WORKDIR /app
 COPY backend/.mvn .mvn
 COPY backend/mvnw backend/pom.xml ./
-RUN chmod +x mvnw && ./mvnw -B -q dependency:go-offline
+# Maven Central 이 가끔 429(요청이 너무 많음)를 돌려줘서 받기는 20 · 40 · 60초 쉬며 세 번 더 해 본다
+RUN chmod +x mvnw && for n in 1 2 3 4; do \
+      ./mvnw -B -q dependency:go-offline && exit 0; \
+      [ "$n" = 4 ] || { echo "받기 실패, $((n * 20))초 뒤 다시 ($n/3)"; sleep $((n * 20)); }; \
+    done; exit 1
 COPY backend/src src
 COPY --from=web /web/dist src/main/resources/static
 RUN ./mvnw -B -q package -DskipTests

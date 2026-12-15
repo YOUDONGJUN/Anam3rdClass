@@ -23,7 +23,9 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
-      - run: chmod +x mvnw && ./mvnw -B test
+      - name: 의존성 받기 (429 면 다시)
+        run: chmod +x mvnw && bash ../.github/scripts/retry.sh ./mvnw -B -q dependency:go-offline
+      - run: ./mvnw -B test
 
   frontend:
     name: 프론트 lint · test · build
@@ -80,7 +82,9 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
-      - run: chmod +x mvnw && ./mvnw -B -q package -DskipTests
+      - name: 의존성 받기 (429 면 다시)
+        run: chmod +x mvnw && bash ../.github/scripts/retry.sh ./mvnw -B -q dependency:go-offline
+      - run: ./mvnw -B -q package -DskipTests
       - name: 운영 설정으로 띄우기
         env:
           SPRING_PROFILES_ACTIVE: prod
@@ -128,11 +132,14 @@ jobs:
       - name: 화면 빌드
         working-directory: frontend
         run: npm ci && npm run build
+      - name: 의존성 받기 (429 면 다시)
+        working-directory: backend
+        run: chmod +x mvnw && bash ../.github/scripts/retry.sh ./mvnw -B -q dependency:go-offline
       - name: 서버에 화면을 넣고 띄우기
         run: |
           mkdir -p backend/src/main/resources/static
           cp -r frontend/dist/. backend/src/main/resources/static/
-          cd backend && chmod +x mvnw && ./mvnw -B -q package -DskipTests
+          cd backend && ./mvnw -B -q package -DskipTests
           nohup java -jar target/anam3.jar > ../app.log 2>&1 &
           for i in $(seq 1 90); do
             if curl -fsS http://localhost:8080/api/health > /dev/null 2>&1; then echo "서버가 떴어요"; exit 0; fi
@@ -148,7 +155,7 @@ jobs:
         run: npx playwright test
       - name: 실패하면 보고서 올리기
         if: failure()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-report
           path: |

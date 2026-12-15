@@ -6,7 +6,7 @@ import { useAuth } from '../auth/AuthContext'
 import { placeLabel } from '../lib/map'
 import { affiliation } from '../lib/person'
 import { formatDayLabel, formatTime, kstParts } from '../lib/time'
-import { asksNoShow } from '../lib/feedback'
+import { asksNoShow, noShowPrefill } from '../lib/feedback'
 import { NoShowPicker } from './NoShowPicker'
 import { RATING_CHOICES } from './ratingChoices'
 import { ReportDialog, type ReportTargetInfo } from './ReportDialog'
@@ -95,6 +95,7 @@ function FeedbackSheet({ item, onDone }: { item: FeedbackPending; onDone: () => 
   // 나 말고 둘 이상과 함께했으면 "안 온 원우"도 묻는다 (상세가 아직 안 왔으면 목록이 준 사람으로)
   const people = detail.data?.participants ?? item.people ?? []
   const asksAbsent = asksNoShow(people)
+  const prefill = noShowPrefill(people, detail.data?.checkin?.used)
   const steps = asksAbsent ? 3 : 2
   const stepNo = step === 'met' ? 1 : step === 'rate' ? 2 : steps
 
@@ -263,8 +264,14 @@ function FeedbackSheet({ item, onDone }: { item: FeedbackPending; onDone: () => 
             </h2>
             <p className="mt-1.5 text-sm leading-relaxed text-ink-2">
               익명이에요. 두 명 이상이 고른 원우만 출석에서 빠지고, 본인에게는 알리지 않아요.
+              {prefill.length > 0 && ' 체크인하지 않은 원우를 미리 골라 뒀어요. 왔으면 빼 주세요.'}
             </p>
-            <NoShowPicker people={people} pending={submit.isPending} onSubmit={(refs) => rated(rating, refs)} />
+            <NoShowPicker
+              people={people}
+              initial={prefill}
+              pending={submit.isPending}
+              onSubmit={(refs) => rated(rating, refs)}
+            />
           </div>
         )}
 

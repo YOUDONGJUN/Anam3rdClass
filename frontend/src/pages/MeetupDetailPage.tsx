@@ -40,6 +40,7 @@ import {
   useStopSeries,
 } from '../api/queries'
 import type { MeetupDetail, PersonView } from '../api/types'
+import { CheckinCard } from '../components/CheckinCard'
 import { CategoryBadges } from '../components/CategoryBadge'
 import { FeedbackCard } from '../components/FeedbackCard'
 import { MeetupMemoriesCard } from '../components/MeetupMemoriesCard'
@@ -779,6 +780,8 @@ export function MeetupDetailPage() {
       <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start">
         <div className="flex flex-col gap-6">
           <StateNote m={m} now={now} />
+
+          <CheckinCard m={m} />
 
           <WaitlistCard m={m} />
 

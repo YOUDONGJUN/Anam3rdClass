@@ -13,12 +13,15 @@ export function NoShowPicker({
   people,
   pending,
   onSubmit,
+  initial = [],
 }: {
   people: PersonView[]
   pending: boolean
   onSubmit: (refs: number[]) => void
+  /** 미리 골라 둘 원우 (체크인을 쓴 3교시: 체크인하지 않은 원우) */
+  initial?: number[]
 }) {
-  const [picked, setPicked] = useState<number[]>([])
+  const [picked, setPicked] = useState<number[]>(initial)
   const candidates = noShowCandidates(people)
   const toggle = (ref: number) =>
     setPicked((list) => (list.includes(ref) ? list.filter((r) => r !== ref) : [...list, ref]))

@@ -196,6 +196,9 @@ export function ParticipantRoute({
                         개설
                       </span>
                     )}
+                    {person.checkedIn && (
+                      <span className="shrink-0 rounded bg-ok-soft px-1.5 py-0.5 text-[11px] font-bold text-ok-ink">체크인</span>
+                    )}
                   </span>
                 ) : (
                   <span className="text-[15px] text-ink-3">빈자리</span>

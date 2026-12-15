@@ -45,7 +45,17 @@ public final class MeetupDtos {
      * crowns 는 이번 달 방장왕·출석왕 1등 배지 (RankingService.crowns). 없으면 빈 목록.
      */
     public record PersonView(String name, String cohortLabel, String departmentLabel, SchoolTag school, boolean me,
-            boolean host, boolean owner, boolean masked, Long ref, List<RankingCategory> crowns, boolean withdrawn) {
+            boolean host, boolean owner, boolean masked, Long ref, List<RankingCategory> crowns, boolean withdrawn,
+            /** 현장 체크인했는지 (성사된 3교시를 함께한 원우에게만, 아니면 false) */
+            boolean checkedIn) {
+    }
+
+    /**
+     * 현장 체크인 (성사된 3교시를 함께하기로 한 원우에게만, 아니면 null).
+     * open: 지금 체크인할 수 있음 (모이기 30분 전 ~ 모인 뒤 3시간) · used: 연 사람 말고 누가 체크인했음 (안 온 원우를 미리 고를지)
+     */
+    public record CheckinInfo(boolean open, Instant opensAt, Instant closesAt, boolean checkedIn, int count,
+            boolean used) {
     }
 
     public record MeetupSummary(
@@ -165,7 +175,9 @@ public final class MeetupDtos {
             /** 연 사람이 장소를 바꿔 확정한 때 (처음 장소 그대로면 null) */
             Instant placeConfirmedAt,
             /** 장소의 지도 링크 (카카오맵 · 네이버지도). 있으면 [지도 보기]가 바로 연다. 없으면 null */
-            String placeUrl) {
+            String placeUrl,
+            /** 현장 체크인 (성사된 3교시를 함께하기로 한 원우에게만, 아니면 null) */
+            CheckinInfo checkin) {
     }
 
     /** 1차 장소 바꿔 확정하기 (톡방에서): 위치·지역은 장소 검색에서 골랐을 때만 */

@@ -550,6 +550,10 @@ export interface MeetupCreateInput {
   fromHand?: boolean
   /** 매주 같은 요일·시간에 다시 열기 */
   repeatWeekly?: boolean
+  /** 다시 모이기: 실제로 모인 지난 3교시 번호 */
+  regroupFrom?: number
+  /** 다시 모이기: 부를 원우의 지난 3교시 참여 번호(ref) */
+  regroupRefs?: number[]
 }
 
 export type MeetupUpdateInput = Pick<

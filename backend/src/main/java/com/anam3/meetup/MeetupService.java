@@ -98,6 +98,7 @@ public class MeetupService {
     private final HandService hands;
     /** 정기 3교시 (매주) */
     private final MeetupSeriesService series;
+    private final MeetupInviteService invites;
     private final Clock clock;
     /** 시간 겹침 검사 (app.meetup.overlap-check, 기본 켜짐) */
     private final boolean overlapCheck;
@@ -106,8 +107,9 @@ public class MeetupService {
             MemberBlockRepository blocks, ReportRepository reports, MeetupMapper mapper, PushNotifier notifier,
             FeedbackService feedback, MeetupWaitRepository waits, SettlementService settlements,
             NotificationService notifications, MeetupLeaveRepository leaves, MeetupKickRepository kicks,
-            AdminActionLog actionLog, ChatService chat, HandService hands, MeetupSeriesService series, Clock clock,
-            @Value("${app.meetup.overlap-check:true}") boolean overlapCheck) {
+            AdminActionLog actionLog, ChatService chat, HandService hands, MeetupSeriesService series,
+            MeetupInviteService invites, Clock clock, @Value("${app.meetup.overlap-check:true}") boolean overlapCheck) {
+        this.invites = invites;
         this.chat = chat;
         this.hands = hands;
         this.series = series;
@@ -145,6 +147,8 @@ public class MeetupService {
         List<String> purposes = purposes(req.purposes());
         ContentFilter.check(req.title(), req.description(), req.place(), String.join(" ", purposes), req.region());
 
+        // 다시 모이기: 지난 3교시가 실제로 모였고 나도 함께했는지 먼저 본다 (아니면 열지 않는다)
+        Meetup regroupSource = req.regroupFrom() == null ? null : invites.source(viewer, req.regroupFrom());
         Member host = loadMember(viewer);
         MeetupAudience audience = req.audience() == null ? MeetupAudience.SCHOOL : req.audience();
         Meetup meetup = meetups.save(new Meetup(host, audience, req.title().strip(), clean(req.description()),
@@ -156,6 +160,9 @@ public class MeetupService {
         String placeUrl = PlaceLinks.clean(req.placeUrl());
         meetup.changePlaceUrl(placeUrl != null ? placeUrl : PlaceLinks.fromPlace(meetup.getPlace()));
         participations.save(new Participation(meetup, host, now));
+        if (regroupSource != null) {
+            invites.invite(meetup, host, regroupSource, req.regroupRefs()); // 부른 원우는 "다시 모여요" 알림을 받는다
+        }
         notifier.opened(meetup); // 연합이면 다섯 학교, 아니면 우리 학교(우리 기수만이면 그 기수)
         if (Boolean.TRUE.equals(req.fromHand())) {
             hands.openedFromHand(meetup, viewer.id());

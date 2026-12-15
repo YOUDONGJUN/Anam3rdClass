@@ -274,7 +274,14 @@ public final class MeetupDtos {
             Boolean fromHand,
 
             /** 매주 같은 요일·시간에 다시 열기 (정기 3교시) */
-            Boolean repeatWeekly) {
+            Boolean repeatWeekly,
+
+            /** 다시 모이기: 실제로 모인 지난 3교시 번호 (그때 함께한 원우를 부를 때) */
+            Long regroupFrom,
+
+            /** 다시 모이기: 부를 원우의 지난 3교시 참여 번호(ref) */
+            @Size(max = MeetupInviteService.MAX_INVITES, message = "한 번에 30명까지 부를 수 있어요")
+            List<@NotNull Long> regroupRefs) {
     }
 
     public record MeetupUpdateRequest(

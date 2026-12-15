@@ -495,7 +495,10 @@ public class PushNotifier {
      * 모임 2시간 안쪽에 연 3교시와, 서버가 늦게 깨서 10분 이하 남은 3교시는 보내지 않는다.
      * 보낸 3교시 수를 돌려준다
      */
-    /** 성사된 3교시 모이기 10분 전: 참여자에게 "10분 뒤 3교시예요" (1시간 전 알림과 같은 설정으로 켜고 끈다) */
+    /**
+     * 성사된 3교시 모이기 10분 전: 참여자에게 "10분 뒤 3교시예요" + 체크인 안내 (1시간 전 알림과 같은 설정으로 켜고 끈다).
+     * 연 사람에게는 QR을 띄우라고, 원우에게는 체크인하라고 보낸다
+     */
     @Transactional
     public int remindSoon() {
         Instant now = clock.instant();
@@ -508,9 +511,17 @@ public class PushNotifier {
                 continue; // 방금 모였다 (보낸 것으로 적어 두고 다시 찾지 않는다)
             }
             long minutes = Math.max(1, (Duration.between(now, m.getMeetAt()).toSeconds() + 59) / 60);
-            push.send(participations.findMemberIds(m.getId()), new PushMessage(PushType.REMINDER, m.getTitle(),
-                    minutes + "분 뒤 3교시예요 · " + TIME.format(m.getMeetAt()) + " · " + m.getPlace(), path(m),
-                    tag(m, "soon")));
+            String soon = minutes + "분 뒤 3교시예요 · " + TIME.format(m.getMeetAt()) + " · " + m.getPlace();
+            // 체크인은 모이기 30분 전부터 열려 있다: 눌러서 상세로 가면 바로 체크인할 수 있다
+            Long hostId = m.getHost().getId();
+            List<Long> members = participations.findMemberIds(m.getId());
+            List<Long> others = members.stream().filter(id -> !id.equals(hostId)).toList();
+            push.send(others, new PushMessage(PushType.REMINDER, m.getTitle(), soon + " · 도착하면 체크인해 주세요",
+                    path(m), tag(m, "soon")));
+            if (members.contains(hostId)) {
+                push.send(List.of(hostId), new PushMessage(PushType.REMINDER, m.getTitle(),
+                        soon + " · 도착하면 체크인 QR을 띄워 주세요", path(m), tag(m, "soon")));
+            }
             sent++;
         }
         return sent;

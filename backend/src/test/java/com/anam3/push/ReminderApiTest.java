@@ -78,6 +78,7 @@ class ReminderApiTest extends ApiTestSupport {
     void 성사된_3교시는_모이기_10분_전에도_한_번_더_알린다() throws Exception {
         String host = signup("godae", "김고대", 61);
         String anam = signup("anam", "이안암", 61);
+        registerDevice(host, "host-phone");
         registerDevice(anam, "anam-phone");
         long id = createMeetup(host, 2, null, Duration.ofHours(5), Duration.ofHours(3), null);
         post("/api/meetups/" + id + "/join", anam, null).andExpect(status().isOk());
@@ -90,7 +91,10 @@ class ReminderApiTest extends ApiTestSupport {
         assertThat(notifier.remindSoon()).isEqualTo(1);
         PushMessage soon = last("anam-phone");
         assertThat(soon.type()).isEqualTo(PushType.REMINDER);
-        assertThat(soon.body()).isEqualTo("10분 뒤 3교시예요 · 23:00 · 안암역 앞");
+        assertThat(soon.body()).isEqualTo("10분 뒤 3교시예요 · 23:00 · 안암역 앞 · 도착하면 체크인해 주세요");
+        assertThat(soon.path()).isEqualTo("/meetups/" + id); // 상세의 체크인 카드로 간다
+        assertThat(pushes.to("host-phone")).hasSize(1);
+        assertThat(last("host-phone").body()).isEqualTo("10분 뒤 3교시예요 · 23:00 · 안암역 앞 · 도착하면 체크인 QR을 띄워 주세요");
 
         clock.advance(Duration.ofMinutes(1));
         assertThat(notifier.remindSoon()).isZero(); // 한 번만

@@ -2,7 +2,7 @@
 아이폰 앱스토어 서명 준비 — Mac 없이 윈도우에서 한 번 돌린다 (docs/ios-release.md)
 
 App Store Connect API 키로 아래를 만든다:
-  1. 번들 ID kr.anam3.app 등록 (없으면) + 푸시 알림 · Apple 로그인 기능 켜기
+  1. 번들 ID kr.anam3.app 등록 (없으면) + 푸시 알림 · Apple 로그인 · 연결된 도메인(유니버설 링크) 기능 켜기
   2. 배포 인증서 (Apple Distribution) — 개인 키는 이 PC 에서 만든다
   3. App Store 프로비저닝 프로파일
 결과는 --out 폴더에 저장하고, --set-github-secrets 를 주면 GitHub 저장소 Secrets 7개도 넣는다.
@@ -11,6 +11,8 @@ App Store Connect API 키로 아래를 만든다:
   python frontend/ios/signing-setup.py --key-id XXXXXXXXXX --issuer-id xxxxxxxx-... --p8 C:/Users/me/anam3-keys/AuthKey_XXXXXXXXXX.p8
 
 인증서·프로파일은 1년마다 만료된다 → 만료되면 --force 로 다시 돌린다.
+기능만 새로 켰을 때는 --profile-only: 있는 배포 인증서(--out 의 dist.cer)로 프로파일만 다시 만들고,
+--set-github-secrets 를 주면 IOS_PROFILE 만 바꾼다.
 """
 
 import argparse
@@ -84,6 +86,8 @@ def ensure_bundle_id(api: Api) -> tuple[str, str]:
 CAPABILITIES = {
     "PUSH_NOTIFICATIONS": None,
     "APPLE_ID_AUTH": [{"key": "APPLE_ID_AUTH_APP_CONSENT", "options": [{"key": "PRIMARY_APP_CONSENT"}]}],
+    # 체크인 QR · 공유 링크(https://anam3.onrender.com/meetups/…)를 사파리 대신 앱으로 연다 (ios-release.yml 이 applinks 를 붙인다)
+    "ASSOCIATED_DOMAINS": None,
 }
 
 
@@ -119,6 +123,20 @@ def create_certificate(api: Api, out: Path) -> tuple[str, rsa.RSAPrivateKey, x50
     (out / "dist.cer").write_bytes(der)
     print(f"배포 인증서 만듦 (만료 {made['data']['attributes']['expirationDate'][:10]})")
     return made["data"]["id"], key, x509.load_der_x509_certificate(der)
+
+
+def find_certificate(api: Api, out: Path) -> str:
+    """--out 의 dist.cer 와 같은 배포 인증서의 id (없거나 만료·폐기됐으면 끝낸다)"""
+    cer = out / "dist.cer"
+    if not cer.exists():
+        sys.exit(f"{cer} 가 없어요. 처음이면 --profile-only 없이 돌려 주세요")
+    serial = f"{x509.load_der_x509_certificate(cer.read_bytes()).serial_number:X}"
+    found = api.call("GET", "/certificates?filter[certificateType]=DISTRIBUTION&limit=200")
+    for item in found["data"]:
+        if item["attributes"].get("serialNumber", "").upper().lstrip("0") == serial.lstrip("0"):
+            print(f"배포 인증서 있음 (만료 {item['attributes']['expirationDate'][:10]})")
+            return item["id"]
+    sys.exit("dist.cer 와 같은 배포 인증서가 Apple 에 없어요 (만료 · 폐기). --force 로 새로 만들어 주세요")
 
 
 def write_p12(out: Path, key: rsa.RSAPrivateKey, cert: x509.Certificate) -> str:
@@ -162,10 +180,20 @@ def main() -> None:
     p.add_argument("--p8", required=True, type=Path)
     p.add_argument("--out", type=Path, default=Path.home() / "anam3-keys" / "ios")
     p.add_argument("--force", action="store_true", help="이미 만든 인증서가 있어도 새로 만든다 (만료됐을 때)")
+    p.add_argument("--profile-only", action="store_true", help="있는 인증서로 프로파일만 다시 만든다 (기능을 새로 켰을 때)")
     p.add_argument("--set-github-secrets", action="store_true")
     a = p.parse_args()
 
     a.out.mkdir(parents=True, exist_ok=True)
+    if a.profile_only:
+        api = Api(make_token(a.key_id, a.issuer_id, a.p8))
+        bundle_pk, _ = ensure_bundle_id(api)
+        ensure_capabilities(api, bundle_pk)
+        profile = create_profile(api, a.out, bundle_pk, find_certificate(api, a.out))
+        print(f"저장한 곳: {profile}")
+        if a.set_github_secrets:
+            set_github_secrets({"IOS_PROFILE": base64.b64encode(profile.read_bytes()).decode()})
+        return
     if (a.out / "dist.p12").exists() and not a.force:
         sys.exit(f"{a.out / 'dist.p12'} 가 이미 있어요. 다시 만들려면 --force (배포 인증서는 계정당 몇 개까지만 돼요)")
 

@@ -22,3 +22,6 @@ app:
     overlap-check: false
   android:
     cert-sha256: "14:6d:e9:83:c5:73:06:50:d8:ee:b9:95:2f:34:fc:64:16:a0:83:42:e6:1d:be:a8:8a:04:96:b2:3f:cf:44:e5"
+  # 아이폰 유니버설 링크 확인 파일 (키 ID · .p8 이 없으니 푸시 · Apple 로그인 해제는 그대로 꺼져 있다)
+  apple:
+    team-id: "abcde12345"

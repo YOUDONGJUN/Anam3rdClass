@@ -77,3 +77,28 @@ cd android
 - 3교시 공유 → 카카오톡에서 링크 누르면 앱으로 열리는지 (`ANDROID_CERT_SHA256` 을 넣은 뒤)
 - 3교시를 열면 뜨는 알리기 창 › [카카오톡으로 보내기] → 카카오톡의 친구 · 채팅방 고르기가 뜨고, 카드의 [3교시 보기]가 그 3교시를 여는지 (카카오 디벨로퍼스 › 제품 링크 관리 › 웹 도메인을 등록한 뒤)
 - 뒤로가기 · 내 정보 › 알림 켜고 끄기
+
+## 6. Play 자동 업로드 (GitHub Actions)
+
+GitHub › Actions › **안드로이드 Play 업로드** › Run workflow → 트랙(production · internal)과 출시 노트를 고르면
+GitHub 서버가 AAB 를 빌드 · 서명해서 Play 에 올려요 ([android-release.yml](../.github/workflows/android-release.yml)). 이 PC 에 키가 없어도 돼요.
+
+- `versionCode` 는 실행 번호 + 6 으로 저절로 올라가요 (손으로 올린 마지막이 6). `versionName` 은 `build.gradle` 그대로예요
+- 이 워크플로를 쓰기 시작한 뒤로는 AAB 를 손으로 올리지 않아요 (번호가 겹쳐요)
+- 올린 뒤 Google 검토가 끝나면 스토어에 나와요
+
+### 한 번만 하는 준비
+
+1. Google Cloud 콘솔 (Firebase 와 같은 프로젝트 `anam3`)
+   - API 및 서비스 › 라이브러리 › **Google Play Android Developer API** 사용
+   - IAM 및 관리자 › 서비스 계정 › 서비스 계정 만들기 (`play-upload`, 역할 없음) → 키 › 키 추가 › JSON
+2. Play Console › 사용자 및 권한 › 신규 사용자 초대 → 서비스 계정 이메일, 앱: 안암3교시, 권한: **출시** 묶음 전부
+3. 저장소 Secrets (`gh secret set 이름 < 파일`)
+
+| Secret | 값 |
+|---|---|
+| `PLAY_SERVICE_ACCOUNT_JSON` | 1번에서 받은 JSON 내용 |
+| `ANDROID_UPLOAD_KEYSTORE` | `anam3-upload.jks` 를 base64 로 |
+| `ANDROID_KEYSTORE_PASSWORD` · `ANDROID_KEY_ALIAS` · `ANDROID_KEY_PASSWORD` | `keystore.properties` 의 값 |
+| `ANDROID_GOOGLE_SERVICES_JSON` | `google-services.json` 내용 |
+| `KAKAO_NATIVE_APP_KEY` | 카카오 네이티브 앱 키 |

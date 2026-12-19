@@ -98,7 +98,7 @@ function KakaoLoginButton({ from }: { from: string }) {
     }
   }
 
-  // 서버를 깨우는 동안(최대 1분)에도 이메일 로그인은 바로 보인다
+  // 서버가 늦게 답하는 동안에도 이메일 로그인은 바로 보인다
   const loading = config.isPending || (isApp && info.isPending)
   return (
     <div className="flex flex-col gap-3">
@@ -273,7 +273,7 @@ export function WelcomePage() {
               </span>
             </p>
           )}
-          {slow && <p className="mb-4 rounded-xl bg-surface-2 px-4 py-3 text-sm text-ink-2">서버를 깨우는 중이에요. 최대 1분 걸릴 수 있어요</p>}
+          {slow && <p className="mb-4 rounded-xl bg-surface-2 px-4 py-3 text-sm text-ink-2">서버가 평소보다 늦게 답하고 있어요. 잠시만 기다려 주세요</p>}
           <div className="rounded-3xl border border-line bg-surface p-6 shadow-[0_12px_40px_-16px_rgb(0_0_0/0.18)] sm:p-7">
             <h2 className="text-xl font-extrabold tracking-[-0.02em] text-ink">
               특수대학원 원우끼리

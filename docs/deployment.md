@@ -50,6 +50,7 @@ Neon Launch(쓴 만큼) 플랜이에요. 무료 플랜은 한 달 100 CU-시간�
 - 콘솔 설정: 계산 크기 0.25 ~ 0.5 CU · 5분 쉬면 잠들기 켬 · 지출 한도 $25 (넘으면 메일만)
 - DB는 쓰는 동안만 켜져 있어야 요금이 적어요. 알림 작업([`ReminderJob`](../backend/src/main/java/com/anam3/push/ReminderJob.java))은 1분마다 깨지만 DB는 다음 알림 시각이 됐을 때, 원우가 무언가 바꿨을 때([`ReminderWake`](../backend/src/main/java/com/anam3/push/ReminderWake.java)), 6시간에 한 번만 봐요
 - 주기적으로 DB를 보는 작업을 더할 때는 DB가 잠들 틈을 남겨 주세요 (5분 넘게 조용해야 잠들어요)
+- DB가 멈추면: 상태 확인([`uptime.yml`](../.github/workflows/uptime.yml))이 3시간마다 `/api/health/db` 를 보고 "🚨 DB 가 대답하지 않아요" 이슈를 열어요(메일이 가요). 앱은 끝없이 기다리지 않고 "서버에 잠깐 문제가 생겼어요"를 보여 줘요
 
 ## DB 백업
 

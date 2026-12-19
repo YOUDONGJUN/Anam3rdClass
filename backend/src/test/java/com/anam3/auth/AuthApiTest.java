@@ -528,4 +528,9 @@ class AuthApiTest extends ApiTestSupport {
     void 헬스체크는_로그인_없이_된다() throws Exception {
         get("/api/health", null).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ok"));
     }
+
+    @Test
+    void DB_헬스체크도_로그인_없이_된다() throws Exception {
+        get("/api/health/db", null).andExpect(status().isOk()).andExpect(jsonPath("$.db").value("ok"));
+    }
 }

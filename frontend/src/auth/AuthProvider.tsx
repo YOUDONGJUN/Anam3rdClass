@@ -5,6 +5,7 @@ import type { AuthResponse, Member } from '../api/types'
 import { clearReturnPath, clearSignupProgress } from '../lib/kakao'
 import { clearSaved } from '../lib/leaveGuard'
 import { currentPushToken } from '../lib/native'
+import { isServerTrouble } from '../lib/serverTrouble'
 import { currentWebEndpoint } from '../lib/webPush'
 import { AuthContext, type AuthState } from './AuthContext'
 
@@ -16,6 +17,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const memberIdRef = useRef<number | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [offline, setOffline] = useState(false)
+  const [serverDown, setServerDown] = useState(false)
   /** 다시 시도: 늘리면 내 정보를 바로 다시 불러온다 */
   const [attemptKey, setAttemptKey] = useState(0)
 
@@ -99,7 +101,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [status])
 
   // 저장된 토큰이 있으면 내 정보를 불러와 로그인 상태를 복원.
-  // 토큰이 무효(401)일 때만 로그아웃하고, 네트워크 오류·서버 깨우는 중이면 잠시 후 다시 시도한다.
+  // 토큰이 무효(401)일 때만 로그아웃하고, 네트워크 오류·서버 문제면 잠시 후 다시 시도한다.
   useEffect(() => {
     if (!getToken()) return
     let alive = true
@@ -110,6 +112,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           if (!alive) return
           memberIdRef.current = me.id
           setOffline(false)
+          setServerDown(false)
           setMember(me)
           setStatus('authed')
         })
@@ -119,8 +122,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             signOut()
             return
           }
-          // 인터넷이 안 되면 스피너만 돌지 않게 알린다 (계속 다시 시도한다)
-          if (e instanceof ApiError && e.code === 'NETWORK') setOffline(true)
+          // 스피너만 돌지 않게 알린다 (계속 다시 시도한다): 인터넷이 안 되거나, 서버가 두 번 연달아 오류를 내거나
+          setOffline(e instanceof ApiError && e.code === 'NETWORK')
+          if (attempt >= 1 && isServerTrouble(e)) setServerDown(true)
           timer = window.setTimeout(() => load(attempt + 1), Math.min(10_000, 1000 * 2 ** attempt))
         })
     }
@@ -135,8 +139,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const clearNotice = useCallback(() => setNotice(null), [])
 
   const value = useMemo<AuthState>(
-    () => ({ status, member, signIn, signOut, updateMember: setMember, notice, clearNotice, offline, retry }),
-    [status, member, signIn, signOut, notice, clearNotice, offline, retry],
+    () => ({ status, member, signIn, signOut, updateMember: setMember, notice, clearNotice, offline, serverDown, retry }),
+    [status, member, signIn, signOut, notice, clearNotice, offline, serverDown, retry],
   )
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }

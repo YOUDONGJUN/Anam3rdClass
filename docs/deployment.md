@@ -43,6 +43,14 @@ SDK 버전을 올릴 때는 파일을 바꾸고 [`kakaoShare.ts`](../frontend/sr
 - **상태 확인**: [`.github/workflows/uptime.yml`](../.github/workflows/uptime.yml)이 15분마다 `/api/health`를 봐요. 세 번 다 대답이 없으면 이슈를 열고(알림 메일), 다시 대답하면 닫아요. 공개 저장소라 60일 동안 저장소에 변화가 없으면 GitHub가 예약 실행을 멈춰요 — 그때는 Actions 탭에서 다시 켜요.
 - **운영 지표**: 관리 › 통계 위쪽 (최근 8주 · 학교별 최근 4주).
 
+## DB (Neon) 요금
+
+Neon Launch(쓴 만큼) 플랜이에요. 무료 플랜은 한 달 100 CU-시간을 넘으면 다음 달까지 DB가 멈춰요(2026-12에 한 번 멈춤).
+
+- 콘솔 설정: 계산 크기 0.25 ~ 0.5 CU · 5분 쉬면 잠들기 켬 · 지출 한도 $25 (넘으면 메일만)
+- DB는 쓰는 동안만 켜져 있어야 요금이 적어요. 알림 작업([`ReminderJob`](../backend/src/main/java/com/anam3/push/ReminderJob.java))은 1분마다 깨지만 DB는 다음 알림 시각이 됐을 때, 원우가 무언가 바꿨을 때([`ReminderWake`](../backend/src/main/java/com/anam3/push/ReminderWake.java)), 6시간에 한 번만 봐요
+- 주기적으로 DB를 보는 작업을 더할 때는 DB가 잠들 틈을 남겨 주세요 (5분 넘게 조용해야 잠들어요)
+
 ## DB 백업
 
 서버가 **매일 새벽 5시(한국 시간)** 에 모든 표를 CSV 로 떠서 zip 하나로 묶어 사진 저장소(R2)의 `backups/db/` 에 올려요. 14일이 지난 백업은 지워요.

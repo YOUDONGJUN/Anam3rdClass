@@ -186,6 +186,15 @@ public class MeetupSeriesService {
         return opened;
     }
 
+    /** 알림 작업이 다음에 DB 를 볼 때: now 뒤로 처음 다음 회차를 열 때 (모임 시간 3시간 뒤). 정기 3교시가 없으면 null */
+    @Transactional(readOnly = true)
+    public Instant nextRollOverAt(Instant now) {
+        Duration lead = WEEK.minus(OPEN_AFTER);
+        Object first = jdbc.queryForObject("select min(next_at) from meetup_series where active = true and next_at > ?",
+                Object.class, Timestamp.from(now.plus(lead)));
+        return first == null ? null : instant(first).minus(lead);
+    }
+
     /** resumedAt: 다시 켠 때 (그 전 회차는 '연속으로 모이지 않음'에 세지 않는다). 켠 적 없으면 null */
     private boolean openNext(long seriesId, long hostId, Instant nextAt, Instant resumedAt, Instant now) {
         Member host = members.findWithSchool(hostId).orElse(null);

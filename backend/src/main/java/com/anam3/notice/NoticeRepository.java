@@ -31,6 +31,8 @@ public interface NoticeRepository extends JpaRepository<Notice, Long> {
     @Query("select n from Notice n join fetch n.author where n.id = :id")
     Optional<Notice> findWithAuthor(@Param("id") Long id);
 
+    boolean existsByAnnouncePendingTrue();
+
     /** 밤에 올려서 새 공지 알림을 아침으로 미룬 공지 */
     @Query("select n from Notice n join fetch n.author left join fetch n.school where n.announcePending = true order by n.id")
     List<Notice> findHeldAnnouncements();

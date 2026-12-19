@@ -2,6 +2,7 @@ package com.anam3.push;
 
 import java.time.Instant;
 import java.time.ZoneId;
+import java.time.ZonedDateTime;
 
 /**
  * 밤에는 조용히: 다 같이 받는 알림(새 3교시 · 새 공지)과 급하지 않은 정산 알림은
@@ -19,5 +20,11 @@ public final class QuietHours {
 
     public static boolean contains(Instant now) {
         return now.atZone(SEOUL).getHour() < END_HOUR;
+    }
+
+    /** 밤이면 그 밤이 끝나는 아침 8시로 미룬다. 낮이면 그대로 */
+    public static Instant deferred(Instant at) {
+        ZonedDateTime local = at.atZone(SEOUL);
+        return local.getHour() < END_HOUR ? local.toLocalDate().atTime(END_HOUR, 0).atZone(SEOUL).toInstant() : at;
     }
 }

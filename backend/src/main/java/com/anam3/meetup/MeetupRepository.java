@@ -157,6 +157,34 @@ public interface MeetupRepository extends JpaRepository<Meetup, Long> {
     @Query("update Meetup m set m.soonRemindedAt = :now where m.id = :id and m.soonRemindedAt is null")
     int markSoonReminded(@Param("id") Long id, @Param("now") Instant now);
 
+    // ---- 알림 작업이 다음에 DB 를 볼 때 (그때까지 DB 를 쉬게 한다): 위 세 알림을 기다리는 3교시 중 after 뒤로 가장 이른 시각 ----
+
+    /** 마감 알림을 기다리는 3교시 중 after 뒤로 가장 이른 모집 마감 */
+    @Query("""
+            select min(m.deadlineAt) from Meetup m
+            where m.canceled = false and m.deadlineRemindedAt is null and m.minPeople is not null
+              and m.participantCount < m.minPeople and m.deadlineAt > :after
+            """)
+    Instant firstDeadlineToRemind(@Param("after") Instant after);
+
+    /** 1시간 전 알림을 기다리는 성사된 3교시 중 after 뒤로 가장 이른 모임 시간 */
+    @Query("""
+            select min(m.meetAt) from Meetup m
+            where m.canceled = false and m.meetRemindedAt is null
+              and m.participantCount >= coalesce(m.minPeople, 2) and m.meetAt > :after
+            """)
+    Instant firstMeetToRemind(@Param("after") Instant after);
+
+    /** 10분 전 알림을 기다리는 성사된 3교시 중 after 뒤로 가장 이른 모임 시간 */
+    @Query("""
+            select min(m.meetAt) from Meetup m
+            where m.canceled = false and m.soonRemindedAt is null
+              and m.participantCount >= coalesce(m.minPeople, 2) and m.meetAt > :after
+            """)
+    Instant firstMeetToRemindSoon(@Param("after") Instant after);
+
+    boolean existsByAnnouncePendingTrue();
+
     /** 밤에 열려서 새 3교시 알림을 아침으로 미룬 3교시 */
     @Query("select m from Meetup m join fetch m.host join fetch m.school where m.announcePending = true order by m.id")
     List<Meetup> findHeldAnnouncements();

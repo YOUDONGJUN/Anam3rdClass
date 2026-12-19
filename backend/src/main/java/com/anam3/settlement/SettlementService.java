@@ -254,6 +254,31 @@ public class SettlementService {
     }
 
     /**
+     * 알림 작업이 다음에 DB 를 볼 때: now 뒤로 처음 저절로 다시 알릴 때 (밤이면 아침 8시). 기다리는 정산이 없으면 null.
+     * 이미 때가 됐는데 남은 정산은 밤이라 못 보낸 것이다
+     */
+    @Transactional(readOnly = true)
+    public Instant nextAutoRemindAt(Instant now) {
+        Instant next = null;
+        for (Object[] times : settlements.findAutoRemindTimes()) {
+            Instant byCreated = ((Instant) times[0]).plus(AUTO_REMIND_AFTER);
+            Instant byReminded = ((Instant) times[1]).plus(REMIND_EVERY);
+            Instant due = byCreated.isAfter(byReminded) ? byCreated : byReminded;
+            if (!due.isAfter(now)) {
+                if (!QuietHours.contains(now)) {
+                    continue; // 방금 보냈어야 한다 — 실패했으면 알림 작업이 다시 본다
+                }
+                due = now;
+            }
+            due = QuietHours.deferred(due);
+            if (next == null || due.isBefore(next)) {
+                next = due;
+            }
+        }
+        return next;
+    }
+
+    /**
      * 탈퇴할 때: 내가 계산한, 아직 안 끝난 정산은 받을 사람이 없으니 닫고(기록은 남는다) 아직 안 보낸 원우에게 알린다.
      * 내가 아직 안 보낸 몫은 뺀다 — 그래서 남은 원우가 모두 보냈으면 정산 끝, 남은 원우가 없으면 정산을 닫고 계산한 원우에게 알린다
      */

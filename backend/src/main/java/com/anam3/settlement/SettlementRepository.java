@@ -47,6 +47,15 @@ public interface SettlementRepository extends JpaRepository<Settlement, Long> {
     List<Settlement> findDueForAutoRemind(@Param("createdBefore") java.time.Instant createdBefore,
             @Param("remindedBefore") java.time.Instant remindedBefore);
 
+    /** 저절로 다시 알리기를 기다리는 정산의 [만든 때, 마지막으로 알린 때] (알림 작업이 다음에 DB 를 볼 때를 정한다) */
+    @Query("""
+            select s.createdAt, s.remindedAt from Settlement s
+            where s.doneAt is null and s.closedAt is null and s.autoRemind = true and s.autoRemindedAt is null
+            """)
+    List<Object[]> findAutoRemindTimes();
+
+    boolean existsByRequestPendingTrueOrDonePendingTrue();
+
     /** 이 원우가 계산한, 아직 안 끝난 정산 (탈퇴할 때 닫는다) */
     @Query("""
             select s from Settlement s join fetch s.meetup

@@ -5,6 +5,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -592,6 +594,33 @@ public class PushNotifier {
             }
         }
         return sent;
+    }
+
+    /**
+     * 알림 작업이 다음에 DB 를 볼 때: now 뒤로 처음 모집 마감 30분 전 · 모임 1시간 전 · 10분 전이 되는 3교시,
+     * 밤인데 아침으로 미룬 알림이 있으면 아침 8시. 기다리는 알림이 없으면 null.
+     * now 까지 때가 된 알림은 방금 보냈다고 본다 (그 뒤에 원우가 무언가 바꾸면 ReminderWake 가 알림 작업을 깨운다)
+     */
+    @Transactional(readOnly = true)
+    public Instant nextReminderAt(Instant now) {
+        List<Instant> due = new ArrayList<>();
+        Instant deadline = meetups.firstDeadlineToRemind(now.plus(DEADLINE_NOTICE));
+        if (deadline != null) {
+            due.add(deadline.minus(DEADLINE_NOTICE));
+        }
+        Instant meet = meetups.firstMeetToRemind(now.plus(MEET_NOTICE));
+        if (meet != null) {
+            due.add(meet.minus(MEET_NOTICE));
+        }
+        Instant soon = meetups.firstMeetToRemindSoon(now.plus(SOON_NOTICE));
+        if (soon != null) {
+            due.add(soon.minus(SOON_NOTICE));
+        }
+        if (QuietHours.contains(now) && (meetups.existsByAnnouncePendingTrue() || notices.existsByAnnouncePendingTrue()
+                || settlements.existsByRequestPendingTrueOrDonePendingTrue())) {
+            due.add(QuietHours.deferred(now));
+        }
+        return due.stream().min(Comparator.naturalOrder()).orElse(null);
     }
 
     private List<Long> others(Meetup meetup, Long actorId) {

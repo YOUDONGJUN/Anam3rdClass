@@ -65,10 +65,11 @@ app:
     password: ${REVIEW_PASSWORD:}
     code: ${REVIEW_CODE:}
   # 공유 링크를 앱으로 열기 (/.well-known/assetlinks.json). 앱 서명 인증서 SHA-256, 쉼표로 여러 개
-  # (Play Console > 앱 무결성 > 앱 서명 키 인증서 · 업로드 키 인증서)
+  # 기본값: Play 앱 서명 키(스토어에서 받은 앱) · 업로드 키(anam3-upload.jks). 공개해도 되는 값이라 여기 둔다
+  # (Play Console > Google Play로 보호됨 > Play 앱 서명). 다른 키를 더 믿을 때는 ANDROID_CERT_SHA256 에 넣는다 (뒤에 붙는다)
   android:
     package-name: kr.anam3.app
-    cert-sha256: ${ANDROID_CERT_SHA256:}
+    cert-sha256: 90:B6:01:8A:89:2F:02:16:86:E5:31:71:30:ED:F1:61:12:B1:8A:B0:60:14:8A:A5:35:6E:71:8C:B0:D1:7C:1B,05:6E:CA:70:1F:B6:13:25:18:05:71:F6:19:EF:B4:25:37:3A:7B:66:63:66:F4:7C:D5:F9:98:2A:F8:21:07:B1,${ANDROID_CERT_SHA256:}
   # 아이폰: Apple 개발자 키 (.p8) 하나로 푸시(APNs)와 Apple 로그인 연결 해제를 한다 (docs/ios-release.md)
   # 없으면 아이폰 푸시는 로그에만 남기고, Apple 로그인은 되지만 탈퇴할 때 Apple 연결을 풀지 못한다
   apple:

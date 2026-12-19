@@ -1,0 +1,144 @@
+name: 안드로이드 Play 업로드
+
+# Play 스토어에 올리는 서명된 AAB. 빌드 · 서명 · 업로드를 GitHub 서버에서 한다.
+# 손으로만 돌린다: GitHub › Actions › 안드로이드 Play 업로드 › Run workflow (docs/android-release.md 6장)
+#
+# 저장소 Secrets:
+#   ANDROID_UPLOAD_KEYSTORE        업로드 키 anam3-upload.jks (base64)
+#   ANDROID_KEYSTORE_PASSWORD      업로드 키 저장소 비밀번호
+#   ANDROID_KEY_ALIAS              업로드 키 별칭
+#   ANDROID_KEY_PASSWORD           업로드 키 비밀번호
+#   ANDROID_GOOGLE_SERVICES_JSON   google-services.json 내용 (푸시 알림)
+#   KAKAO_NATIVE_APP_KEY           카카오 네이티브 앱 키 (카카오톡 앱 로그인)
+#   PLAY_SERVICE_ACCOUNT_JSON      Play 에 올리는 Google Cloud 서비스 계정 키 (JSON)
+#
+# versionCode 는 이 워크플로 실행 번호 + 6 을 쓴다 → 올릴 때마다 저절로 올라간다 (손으로 올린 마지막이 6).
+# versionName 은 build.gradle 그대로 (docs/app-versions.md)
+on:
+  workflow_dispatch:
+    inputs:
+      track:
+        description: '올릴 트랙'
+        type: choice
+        options: [production, internal]
+        default: production
+      notes:
+        description: '출시 노트 (한국어, 500자까지)'
+        type: string
+        default: '더 안정적으로 고쳤어요'
+
+concurrency:
+  group: android-release
+  cancel-in-progress: false
+
+env:
+  VERSION_CODE_BASE: 6
+
+jobs:
+  upload:
+    name: 빌드 · 서명 · Play 업로드
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Secrets 확인
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_UPLOAD_KEYSTORE }}
+          STORE_PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PW: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          GOOGLE_SERVICES: ${{ secrets.ANDROID_GOOGLE_SERVICES_JSON }}
+          KAKAO: ${{ secrets.KAKAO_NATIVE_APP_KEY }}
+          PLAY: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        working-directory: .
+        run: |
+          missing=""
+          for n in KEYSTORE STORE_PW KEY_ALIAS KEY_PW GOOGLE_SERVICES KAKAO PLAY; do
+            [ -n "${!n}" ] || missing="$missing $n"
+          done
+          if [ -n "$missing" ]; then echo "::error::저장소 Secrets 가 비어 있어요:$missing (docs/android-release.md 6장)"; exit 1; fi
+
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - run: npm ci
+      - run: npx cap sync android
+
+      - name: 서명 · 푸시 · 카카오 준비
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_UPLOAD_KEYSTORE }}
+          STORE_PW: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PW: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          GOOGLE_SERVICES: ${{ secrets.ANDROID_GOOGLE_SERVICES_JSON }}
+          KAKAO: ${{ secrets.KAKAO_NATIVE_APP_KEY }}
+        run: |
+          printf '%s' "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/upload.jks"
+          {
+            echo "storeFile=$RUNNER_TEMP/upload.jks"
+            echo "storePassword=$STORE_PW"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEY_PW"
+          } > android/keystore.properties
+          printf '%s' "$GOOGLE_SERVICES" > android/app/google-services.json
+          echo "KAKAO_NATIVE_APP_KEY=$KAKAO" >> "$GITHUB_ENV"
+
+          # 둘 중 하나라도 빠지면 빌드는 되지만 푸시 · 카카오톡 앱 로그인이 조용히 꺼진다
+          grep -q '"package_name": *"kr.anam3.app"' android/app/google-services.json \
+            || { echo "::error::google-services.json 이 kr.anam3.app 것이 아니에요"; exit 1; }
+
+          CODE=$(( ${{ github.run_number }} + VERSION_CODE_BASE ))
+          sed -i -E "s/versionCode [0-9]+/versionCode $CODE/" android/app/build.gradle
+          NAME=$(sed -n -E 's/.*versionName "([^"]+)".*/\1/p' android/app/build.gradle)
+          echo "VERSION_CODE=$CODE" >> "$GITHUB_ENV"
+          echo "VERSION_NAME=$NAME" >> "$GITHUB_ENV"
+          echo "버전 $NAME ($CODE)"
+
+      - name: AAB 빌드
+        working-directory: frontend/android
+        run: bash ./gradlew bundleRelease --no-daemon
+
+      - name: 서명 · 카카오 키 확인
+        working-directory: frontend/android
+        run: |
+          AAB=app/build/outputs/bundle/release/app-release.aab
+          jarsigner -verify "$AAB" | grep -q "jar verified" || { echo "::error::AAB 서명이 안 됐어요"; exit 1; }
+          keytool -printcert -jarfile "$AAB" | grep -E "Owner|SHA1"
+          unzip -p "$AAB" base/manifest/AndroidManifest.xml | grep -aq "$KAKAO_NATIVE_APP_KEY" \
+            || { echo "::error::카카오 네이티브 앱 키가 앱에 안 들어갔어요"; exit 1; }
+
+      - name: 출시 노트
+        env:
+          NOTES: ${{ inputs.notes }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/whatsnew"
+          printf '%s' "$NOTES" > "$RUNNER_TEMP/whatsnew/whatsnew-ko-KR"
+
+      - name: Play 에 올리기
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: kr.anam3.app
+          releaseFiles: frontend/android/app/build/outputs/bundle/release/app-release.aab
+          releaseName: ${{ env.VERSION_NAME }} (${{ env.VERSION_CODE }})
+          track: ${{ inputs.track }}
+          status: completed
+          whatsNewDirectory: ${{ runner.temp }}/whatsnew
+
+      - name: 결과
+        working-directory: .
+        run: |
+          echo "올렸어요: ${VERSION_NAME} (${VERSION_CODE}) → ${{ inputs.track }}. Google 검토가 끝나면 스토어에 나와요 (보통 몇 시간~하루)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 키 정리
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload.jks" android/keystore.properties android/app/google-services.json

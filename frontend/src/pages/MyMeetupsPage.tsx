@@ -228,7 +228,7 @@ export function MyMeetupsPage() {
         {tab === 'upcoming' && <WaitingList />}
 
         <h2 className="mb-3.5 flex items-baseline justify-between gap-3 px-1">
-          <span className="text-[17px] font-extrabold text-ink">내 노선</span>
+          <span className="text-[17px] font-extrabold text-ink">{tab === 'upcoming' ? '다가오는 3교시' : '지난 3교시'}</span>
           <span className="text-[13px] text-ink-3">{tab === 'upcoming' ? '다가오는 순서대로' : '최근 순서대로'}</span>
         </h2>
 

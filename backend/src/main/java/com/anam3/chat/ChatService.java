@@ -298,7 +298,7 @@ public class ChatService {
         boolean mine = sender.getId().equals(viewer.id());
         String name = mapper.personView(sender, viewer, revealed, room.meetup().isHostedBy(sender.getId()), null)
                 .name();
-        String preview = m.isDeleted() ? "지운 메시지예요"
+        String preview = m.isDeleted() ? "삭제된 메시지예요"
                 : !mine && hiddenSenders.contains(sender.getId()) ? "차단한 원우의 메시지예요"
                 : m.getSticker() != null ? ChatStickers.preview(m.getSticker())
                 : m.getBody() != null ? shorten(m.getBody(), 80)
@@ -785,7 +785,7 @@ public class ChatService {
                 .filter(m -> m.getMeetup().getId().equals(meetupId))
                 .orElseThrow(() -> ApiException.notFound("메시지를 찾을 수 없어요"));
         if (!message.isSentBy(viewer.id()) || message.isNotice()) {
-            throw ApiException.forbidden("내가 보낸 메시지만 지울 수 있어요");
+            throw ApiException.forbidden("내가 보낸 메시지만 삭제할 수 있어요");
         }
         if (message.isDeleted()) {
             return;
@@ -881,7 +881,7 @@ public class ChatService {
                     : mapper.personView(sender, viewer, MeetupMapper.canSeeRealNames(m, viewer, true),
                             m.isHostedBy(sender.getId()), null).name();
             String preview = last.isNotice() ? noticeText(last.getKind(), senderName, last.getBody(), mine)
-                    : last.isDeleted() ? "지운 메시지예요"
+                    : last.isDeleted() ? "삭제된 메시지예요"
                     : !mine && hidden.contains(sender.getId()) ? "차단한 원우의 메시지예요"
                     : last.getSticker() != null ? ChatStickers.preview(last.getSticker())
                     : last.getBody() != null ? shorten(last.getBody(), 60)

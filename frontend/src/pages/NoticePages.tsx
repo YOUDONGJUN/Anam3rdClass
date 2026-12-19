@@ -1,9 +1,10 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { ChevronLeft, Flag, Globe2, Pencil, Pin, PinOff, Plus, Trash2 } from 'lucide-react'
+import { Flag, Globe2, Pencil, Pin, PinOff, Plus, Trash2 } from 'lucide-react'
 import { useDeleteNotice, useNotice, useNotices, usePinNotice, useSaveNotice, useSignupOptions } from '../api/queries'
 import type { AuthorView, SchoolTag } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
+import { BackButton } from '../components/BackButton'
 import { RoleTag } from '../components/PersonName'
 import { ReportDialog } from '../components/ReportDialog'
 import { SchoolBadge } from '../components/SchoolBadge'
@@ -15,6 +16,7 @@ import { useNow } from '../lib/hooks'
 import { affiliation, isStaff } from '../lib/person'
 import { formatRelative } from '../lib/time'
 import { LinkifiedText } from '../components/LinkifiedText'
+import { goBack } from '../lib/backNav'
 import { confirmLeave, useLeaveGuard } from '../lib/leaveGuard'
 import { ApiError } from '../api/client'
 
@@ -52,18 +54,6 @@ function OtherSchoolTag({ school }: { school: SchoolTag | null }) {
   const { member } = useAuth()
   if (!school || !member || school.id === member.school.id) return null
   return <SchoolBadge school={school} />
-}
-
-function BackLink({ to, label }: { to: string; label: string }) {
-  return (
-    <Link
-      to={to}
-      className="mb-4 -ml-2 inline-flex h-10 items-center gap-1 rounded-lg px-2 text-[15px] font-semibold text-ink-2 hover:text-ink"
-    >
-      <ChevronLeft className="size-5" aria-hidden />
-      {label}
-    </Link>
-  )
 }
 
 export function NoticesPage() {
@@ -146,23 +136,26 @@ export function NoticeDetailPage() {
   if (isPending) return <Spinner />
   if (isError)
     return (
-      <ErrorState
-        message={error.message}
-        onRetry={() => refetch()}
-        // 지워진 공지(알림·링크로 들어옴)는 다시 시도해도 소용없다 — 목록으로
-        action={
-          error instanceof ApiError && error.status === 404 ? (
-            <Link to="/notices" className={buttonClass('secondary', 'sm')}>
-              공지 목록 보기
-            </Link>
-          ) : undefined
-        }
-      />
+      <div className="max-w-2xl">
+        <BackButton fallback="/notices" fallbackLabel="공지 목록" className="mb-3" />
+        <ErrorState
+          message={error.message}
+          onRetry={() => refetch()}
+          // 지워진 공지(알림·링크로 들어옴)는 다시 시도해도 소용없다 — 목록으로
+          action={
+            error instanceof ApiError && error.status === 404 ? (
+              <Link to="/notices" replace className={buttonClass('secondary', 'sm')}>
+                공지 목록 보기
+              </Link>
+            ) : undefined
+          }
+        />
+      </div>
     )
 
   return (
     <article className="max-w-2xl">
-      <BackLink to="/notices" label="공지 목록" />
+      <BackButton fallback="/notices" fallbackLabel="공지 목록" className="mb-3" />
       <header className="border-b border-line pb-5">
         {(n.federated || n.school) && (
           <p className="mb-2 flex gap-1.5 empty:hidden">
@@ -217,11 +210,12 @@ export function NoticeDetailPage() {
                 size="sm"
                 loading={del.isPending}
                 onClick={async () => {
-                  if (!(await confirm('이 글을 지울까요?'))) return
+                  if (!(await confirm('이 공지를 삭제할까요?'))) return
                   del.mutate(id, {
                     onSuccess: () => {
-                      toast.show('지웠어요')
-                      navigate('/notices', { replace: true })
+                      toast.show('공지를 삭제했어요')
+                      // 목록에서 왔으면 그 목록으로 (바꿔 끼우면 뒤로가기에 목록이 두 번 남는다)
+                      goBack(navigate, '/notices')
                     },
                     onError: (e) => toast.show(e.message, 'error'),
                   })
@@ -296,7 +290,9 @@ function NoticeForm({ id, initial }: { id?: number; initial: { title: string; co
       })
       setSaved(true)
       toast.show(id ? '수정했어요' : '올렸어요', 'ok')
-      navigate(`/notices/${d.id}`, { replace: true })
+      // 수정: 공지에서 왔으면 그 공지로 돌아간다 (새로 쌓으면 뒤로가기에 같은 공지가 두 번 남는다)
+      if (id) goBack(navigate, `/notices/${d.id}`)
+      else navigate(`/notices/${d.id}`, { replace: true })
     } catch (err) {
       setError(err instanceof Error ? err.message : '저장하지 못했어요')
     }
@@ -354,13 +350,11 @@ function NoticeForm({ id, initial }: { id?: number; initial: { title: string; co
           variant="secondary"
           size="lg"
           onClick={() => {
-            if (!confirmLeave()) return
-            // 바로 들어온 화면(앞 화면 없음)이면 공지 목록으로
-            if ((window.history.state?.idx ?? 0) > 0) navigate(-1)
-            else navigate(id ? `/notices/${id}` : '/notices', { replace: true })
+            // 바로 들어온 화면(앞 화면 없음)이면 그 공지 · 공지 목록으로
+            if (confirmLeave()) goBack(navigate, id ? `/notices/${id}` : '/notices')
           }}
         >
-          돌아가기
+          취소
         </Button>
         <Button type="submit" size="lg" loading={save.isPending} disabled={!title.trim() || !content.trim()} className="flex-1 sm:flex-none sm:px-10">
           {id ? '수정 완료' : '올리기'}
@@ -372,12 +366,17 @@ function NoticeForm({ id, initial }: { id?: number; initial: { title: string; co
 
 export function NoticeCreatePage() {
   const { member } = useAuth()
-  if (!isStaff(member?.role)) return <ErrorState message="공지는 교수·대학원장만 쓸 수 있어요" />
   return (
     <div className="max-w-2xl">
-      <BackLink to="/notices" label="공지 목록" />
-      <h1 className="mb-8 text-[28px] leading-tight font-extrabold tracking-[-0.03em] text-ink">공지 쓰기</h1>
-      <NoticeForm initial={{ title: '', content: '' }} />
+      <BackButton fallback="/notices" fallbackLabel="공지 목록" className="mb-3" />
+      {!isStaff(member?.role) ? (
+        <ErrorState message="공지는 교수·대학원장만 쓸 수 있어요" />
+      ) : (
+        <>
+          <h1 className="mb-8 text-[28px] leading-tight font-extrabold tracking-[-0.03em] text-ink">공지 쓰기</h1>
+          <NoticeForm initial={{ title: '', content: '' }} />
+        </>
+      )}
     </div>
   )
 }
@@ -386,14 +385,20 @@ export function NoticeEditPage() {
   const id = Number(useParams().id)
   const { data, isPending, error, refetch } = useNotice(id)
   if (isPending) return <Spinner />
-  // 처음 불러오기가 실패했을 때만 (쓰는 중 다시 불러오기가 실패해도 폼은 그대로 둔다)
-  if (!data) return <ErrorState message={error?.message ?? '불러오지 못했어요'} onRetry={() => refetch()} />
-  if (!data.canEdit) return <ErrorState message="글쓴이만 수정할 수 있어요" />
   return (
     <div className="max-w-2xl">
-      <BackLink to={`/notices/${id}`} label="공지로" />
-      <h1 className="mb-8 text-[28px] leading-tight font-extrabold tracking-[-0.03em] text-ink">공지 수정</h1>
-      <NoticeForm id={id} initial={{ title: data.title, content: data.content }} />
+      <BackButton fallback={`/notices/${id}`} fallbackLabel="공지로" className="mb-3" />
+      {/* 처음 불러오기가 실패했을 때만 (쓰는 중 다시 불러오기가 실패해도 폼은 그대로 둔다) */}
+      {!data ? (
+        <ErrorState message={error?.message ?? '불러오지 못했어요'} onRetry={() => refetch()} />
+      ) : !data.canEdit ? (
+        <ErrorState message="글쓴이만 수정할 수 있어요" />
+      ) : (
+        <>
+          <h1 className="mb-8 text-[28px] leading-tight font-extrabold tracking-[-0.03em] text-ink">공지 수정</h1>
+          <NoticeForm id={id} initial={{ title: data.title, content: data.content }} />
+        </>
+      )}
     </div>
   )
 }

@@ -27,8 +27,8 @@ android {
         // Play 업로드 때는 워크플로가 versionCode 를 실행 번호 + 6 으로 바꿔 쓴다 (.github/workflows/android-release.yml)
         // 여기 값은 이 PC 에서 직접 빌드할 때만 쓰인다
         // versionName 은 아이폰 앱 버전(ios MARKETING_VERSION)과 같게 맞춘다 — docs/app-versions.md
-        versionCode 7
-        versionName "1.5.0"
+        versionCode 8
+        versionName "1.5.1"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         manifestPlaceholders = [kakaoNativeAppKey: kakaoNativeAppKey.isEmpty() ? 'NOT_SET' : kakaoNativeAppKey]
         buildConfigField "String", "KAKAO_NATIVE_APP_KEY", "\"${kakaoNativeAppKey}\""

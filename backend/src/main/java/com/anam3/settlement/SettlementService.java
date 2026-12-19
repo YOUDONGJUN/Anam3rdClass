@@ -185,13 +185,13 @@ public class SettlementService {
     /** 고치기: 계산한 사람, 아직 아무도 안 보냈을 때만 (보낸 사람이 있으면 취소하고 다시 만든다) */
     public void update(LoginMember viewer, Long meetupId, SettlementRequest req) {
         Instant now = clock.instant();
-        Settlement settlement = lockOwn(viewer, meetupId, "계산한 원우만 고칠 수 있어요");
+        Settlement settlement = lockOwn(viewer, meetupId, "계산한 원우만 수정할 수 있어요");
         if (settlement.isClosed()) {
             throw ApiException.badRequest("SETTLEMENT_CLOSED", "닫힌 정산이에요");
         }
         List<SettlementShare> list = shares.findWithMember(settlement.getId());
         if (list.stream().anyMatch(SettlementShare::isSent)) {
-            throw ApiException.conflict("SETTLEMENT_LOCKED", "이미 보낸 원우가 있어서 고칠 수 없어요. 취소하고 다시 만들어 주세요");
+            throw ApiException.conflict("SETTLEMENT_LOCKED", "이미 보낸 원우가 있어서 수정할 수 없어요. 취소하고 다시 만들어 주세요");
         }
         List<Member> debtors = pick(participations.findWithMember(meetupId), viewer, req.refs());
         shares.deleteAllInBatch(list);

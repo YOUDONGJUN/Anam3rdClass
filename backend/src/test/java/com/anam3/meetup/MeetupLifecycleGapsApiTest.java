@@ -212,7 +212,7 @@ class MeetupLifecycleGapsApiTest extends ApiTestSupport {
                  "openChatUrl":""}
                 """).andExpect(status().isOk());
         get("/api/meetups/" + id, host).andExpect(jsonPath("$.openChatUrl").value("https://open.kakao.com/o/abc"));
-        assertThat(lastBody(pushes.to("host-phone"))).startsWith("운영진이 3교시를 고쳤어요");
+        assertThat(lastBody(pushes.to("host-phone"))).startsWith("운영진이 3교시를 수정했어요");
         assertThat(lastBody(pushes.to("anam-phone"))).startsWith("장소가 바뀌었어요");
 
         post("/api/meetups/" + id + "/host", prof, "{\"ref\":" + participantRef(host, id, 1) + "}")
@@ -255,7 +255,7 @@ class MeetupLifecycleGapsApiTest extends ApiTestSupport {
         pushes.clear();
         delete("/api/meetups/" + id, prof).andExpect(status().isNoContent());
         assertThat(lastBody(pushes.to("horang-phone"))).startsWith("취소됐어요");
-        assertThat(lastBody(pushes.to("host-phone"))).startsWith("운영진이 3교시를 지웠어요");
+        assertThat(lastBody(pushes.to("host-phone"))).startsWith("운영진이 3교시를 삭제했어요");
     }
 
     @Test

@@ -3,7 +3,6 @@ import { useLocation, useNavigate, useParams, useSearchParams } from 'react-rout
 import {
   Check,
   ChevronDown,
-  ChevronLeft,
   CircleAlert,
   Globe2,
   Lock,
@@ -19,6 +18,7 @@ import { ApiError } from '../api/client'
 import { useCreateMeetup, useMeetup, useMyMeetups, usePlaceCollection, usePopularPlaces, useUpdateMeetup } from '../api/queries'
 import type { GeoPoint, MeetupAudience, MeetupCategory, MeetupDetail, PersonView, PlaceSuggestion } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
+import { BackButton } from '../components/BackButton'
 import { LineGauge } from '../components/LineGauge'
 import { OverlapNote } from '../components/OverlapNote'
 import { RegroupPicker } from '../components/RegroupPicker'
@@ -26,6 +26,7 @@ import { Button, ErrorState, Field, FormError, Spinner } from '../components/ui'
 import { cardClass, inputClass } from '../components/styles'
 import { useToast } from '../components/toastContext'
 import { addPurposes, CATEGORY, CATEGORY_ORDER, chatLinkLocked, findOverlap, fitPeople, isReachedWith, MAX_AHEAD_DAYS, MAX_CATEGORIES, MAX_PURPOSES, openChatError, optionsSummary, overlapMessage, peopleError, peopleRule, PURPOSE_MAX_LENGTH, PURPOSE_PRESETS, toggleCategory, type JoinedState, type PeopleValues, weeklyLabel } from '../lib/meetup'
+import { goBack, parentPath } from '../lib/backNav'
 import { confirmLeave, readSaved, useLeaveGuard, writeSaved } from '../lib/leaveGuard'
 import { mapSiteOf } from '../lib/map'
 import { mergePlaces, type PlaceValue } from '../lib/places'
@@ -363,6 +364,7 @@ function MeetupForm({
   chatLocked?: { has: boolean }
 }) {
   const navigate = useNavigate()
+  const leave = useLeaveForm()
   const toast = useToast()
   const { member } = useAuth()
   // 장소 추천: 내 단골(★) 먼저, 다음 우리 학교에서 많이 쓴 곳, 남는 자리는 학교 근처 기본 장소
@@ -727,7 +729,7 @@ function MeetupForm({
                 )
               ) : (
                 v.noMinimum && (
-                  <p className="text-sm leading-relaxed text-ink-3">열자마자 확정 · 참여자끼리 바로 실명 공개</p>
+                  <p className="text-sm leading-relaxed text-ink-3">열자마자 성사 · 참여자끼리 바로 실명 공개</p>
                 )
               )}
             </div>
@@ -898,8 +900,8 @@ function MeetupForm({
       <FormError message={errorField ? null : error} />
 
       <div className="flex gap-2.5">
-        <Button variant="secondary" size="lg" onClick={() => confirmLeave() && goBack(navigate)} className="flex-1 sm:flex-none">
-          돌아가기
+        <Button variant="secondary" size="lg" onClick={leave} className="flex-1 sm:flex-none">
+          취소
         </Button>
         <Button type="submit" size="lg" loading={pending} className="flex-[2] sm:flex-none sm:px-10">
           {editing ? '수정 완료' : '3교시 열기'}
@@ -1013,24 +1015,20 @@ function blockEnterSubmit(e: KeyboardEvent<HTMLInputElement>) {
   if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.preventDefault()
 }
 
-/** 앞 화면으로. 이 화면으로 바로 들어왔으면(앞 화면이 없으면) 3교시 목록으로 */
-function goBack(navigate: ReturnType<typeof useNavigate>) {
-  if ((window.history.state?.idx ?? 0) > 0) navigate(-1)
-  else navigate('/', { replace: true })
+/** 앞 화면으로. 이 화면으로 바로 들어왔으면(앞 화면이 없으면) 열기는 3교시 목록, 수정은 그 3교시로 */
+function useLeaveForm() {
+  const navigate = useNavigate()
+  const fallback = parentPath(useLocation().pathname, true)
+  return () => {
+    if (confirmLeave()) goBack(navigate, fallback)
+  }
 }
 
 function Header({ title, sub }: { title: string; sub: string }) {
-  const navigate = useNavigate()
+  const fallback = parentPath(useLocation().pathname, true)
   return (
     <div className="mb-8">
-      <button
-        type="button"
-        onClick={() => confirmLeave() && goBack(navigate)}
-        className="mb-4 -ml-2 inline-flex h-10 items-center gap-1 rounded-lg px-2 text-[15px] font-semibold text-ink-2 hover:text-ink"
-      >
-        <ChevronLeft className="size-5" aria-hidden />
-        뒤로
-      </button>
+      <BackButton fallback={fallback} className="mb-3" />
       <h1 className="text-[28px] leading-tight font-extrabold tracking-[-0.03em] text-ink">{title}</h1>
       <p className="mt-1.5 text-[15px] text-ink-2">{sub}</p>
     </div>
@@ -1138,8 +1136,18 @@ export function MeetupEditPage() {
   const { member } = useAuth()
   if (isPending) return <Spinner />
   // 처음 불러오기가 실패했을 때만 (고치는 중 다시 불러오기가 한 번 실패해도 쓰던 내용은 그대로 둔다)
-  if (!data) return <ErrorState message={error?.message ?? '불러오지 못했어요'} onRetry={() => refetch()} />
-  if (!data.canEdit) return <ErrorState message="이 3교시는 수정할 수 없어요" />
+  // 하단 메뉴가 없는 화면이라 막다른 화면이 되지 않게 뒤로 버튼을 둔다
+  if (!data || !data.canEdit)
+    return (
+      <div className="max-w-2xl">
+        <BackButton fallback={`/meetups/${id}`} fallbackLabel="3교시로" className="mb-3" />
+        {data ? (
+          <ErrorState message="이 3교시는 수정할 수 없어요" />
+        ) : (
+          <ErrorState message={error?.message ?? '불러오지 못했어요'} onRetry={() => refetch()} />
+        )}
+      </div>
+    )
   return (
     <div className="max-w-2xl">
       <Header title="3교시 수정" sub="바꾸면 참여한 원우에게 바로 보여요" />

@@ -972,7 +972,7 @@ export interface ChatQuote {
   /** 보낸 원우 이름 (3교시 공개 규칙대로 가려질 수 있다) */
   sender: string
   mine: boolean
-  /** 한 줄 ("지운 메시지예요" · "(이모티콘) 가는 중" · "사진" …) */
+  /** 한 줄 ("삭제된 메시지예요" · "(이모티콘) 가는 중" · "사진" …) */
   preview: string
 }
 

@@ -5,7 +5,6 @@ import {
   BellOff,
   CalendarPlus,
   CheckCheck,
-  ChevronLeft,
   Clock3,
   Copy,
   Crown,
@@ -40,6 +39,7 @@ import {
   useStopSeries,
 } from '../api/queries'
 import type { MeetupDetail, PersonView } from '../api/types'
+import { BackButton } from '../components/BackButton'
 import { CheckinCard } from '../components/CheckinCard'
 import { CategoryBadges } from '../components/CategoryBadge'
 import { FeedbackCard } from '../components/FeedbackCard'
@@ -105,11 +105,11 @@ function TicketCountdown({ m, now }: { m: MeetupDetail; now: Date }) {
   )
 }
 
-/** 승차권에 찍히는 도장: 성사(확정) · 완료. 방금 참여해서 성사됐으면 쾅 찍힌다 */
+/** 승차권에 찍히는 도장: 성사 · 완료. 방금 참여해서 성사됐으면 쾅 찍힌다 */
 function Stamp({ m, animate }: { m: MeetupDetail; animate: boolean }) {
   if (m.status !== 'CONFIRMED' && m.status !== 'DONE') return null
   const done = m.status === 'DONE'
-  const word = done ? '완료' : m.minPeople === null ? '확정' : '성사'
+  const word = done ? '완료' : '성사'
   const [mm, dd] = formatDate(m.meetAt).match(/\d+/g) ?? []
   return (
     <span
@@ -397,9 +397,8 @@ export function MeetupDetailPage() {
   const now = useNow()
   // 뒤로 버튼 이름: 온 곳(내 3교시 · 알림 …)을 알면 그 이름, 바로 열었으면 3교시 목록으로 간다
   const location = useLocation()
-  const canGoBack = (window.history.state?.idx ?? 0) > 0
   const from = (location.state as { backLabel?: unknown } | null)?.backLabel
-  const backLabel = canGoBack ? (typeof from === 'string' ? from : '뒤로') : '3교시 목록'
+  const back = <BackButton fallback="/" fallbackLabel="3교시 목록" label={typeof from === 'string' ? from : '뒤로'} />
   const [arrived, setArrived] = useState<number | null>(null)
   /** 방금 "지금 인원으로 확정"을 눌렀으면 성사 도장이 쾅 찍힌다 */
   const [justConfirmed, setJustConfirmed] = useState(false)
@@ -432,14 +431,7 @@ export function MeetupDetailPage() {
     return (
       <div>
         {/* 상세에는 하단 메뉴가 없어서, 막다른 화면이 되지 않게 뒤로 버튼을 둔다 */}
-        <button
-          type="button"
-          onClick={() => (canGoBack ? navigate(-1) : navigate('/'))}
-          className="-ml-2 inline-flex h-11 items-center gap-1 rounded-lg px-2 text-[15px] font-semibold text-ink-2 hover:text-ink"
-        >
-          <ChevronLeft className="size-5" aria-hidden />
-          {backLabel}
-        </button>
+        {back}
         <ErrorState
           message={gone ? '지워진 3교시예요' : (error?.message ?? '불러오지 못했어요')}
           onRetry={() => refetch()}
@@ -472,15 +464,15 @@ export function MeetupDetailPage() {
   async function remove() {
     const others = (m?.participantCount ?? 0) > 1 ? ['참여자의 참여·정산·후기 기록도 함께 지워져요'] : []
     const ok = await confirm({
-      title: '3교시를 지울까요?',
+      title: '3교시를 삭제할까요?',
       body: ['목록과 기록에서 아예 사라져요', ...others, '되돌릴 수 없어요'],
-      confirmLabel: '지우기',
+      confirmLabel: '삭제',
       danger: true,
     })
     if (!ok) return
     removeMeetup.mutate(id, {
       onSuccess: () => {
-        toast.show('3교시를 지웠어요', 'ok')
+        toast.show('3교시를 삭제했어요', 'ok')
         navigate('/', { replace: true })
       },
       onError: (e) => toast.show(e.message, 'error'),
@@ -668,14 +660,12 @@ export function MeetupDetailPage() {
     >
       {/* 모바일: 머리의 안내판이 이어지고, 승차권이 그 위로 겹쳐 올라온다 */}
       <div className="-mx-4 -mt-6 bg-board px-2 pt-2 pb-24 sm:-mx-6 sm:px-4 lg:mx-0 lg:mt-0 lg:bg-transparent lg:p-0 lg:pb-4">
-        <button
-          type="button"
-          onClick={() => (canGoBack ? navigate(-1) : navigate('/'))}
-          className="inline-flex h-11 items-center gap-1 rounded-lg px-2 text-[15px] font-semibold text-on-board-2 hover:text-on-board lg:-ml-2 lg:text-ink-2 lg:hover:text-ink"
-        >
-          <ChevronLeft className="size-5" aria-hidden />
-          {backLabel}
-        </button>
+        <BackButton
+          fallback="/"
+          fallbackLabel="3교시 목록"
+          label={typeof from === 'string' ? from : '뒤로'}
+          tone="board"
+        />
       </div>
 
       {/* 승차권 */}
@@ -944,7 +934,7 @@ export function MeetupDetailPage() {
               className="inline-flex h-10 items-center justify-center gap-1.5 self-center rounded-lg px-3 text-sm font-semibold text-ink-3 hover:bg-danger-soft hover:text-danger-ink disabled:opacity-50 lg:self-start"
             >
               <Trash2 className="size-4" aria-hidden />
-              3교시 지우기
+              3교시 삭제
             </button>
           )}
         </aside>

@@ -4,6 +4,7 @@ import { Share2 } from 'lucide-react'
 import { useRecap } from '../api/queries'
 import type { Recap, RecapCount } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
+import { BackButton } from '../components/BackButton'
 import { Button, EmptyState, ErrorState, Spinner } from '../components/ui'
 import { buttonClass, cardClass, chipClass } from '../components/styles'
 import { useToast } from '../components/toastContext'
@@ -22,6 +23,8 @@ export function RecapPage() {
 
   return (
     <div className="max-w-2xl">
+      {/* 내 정보에서 들어오는 화면 — 하단 메뉴에 없어서 돌아갈 길을 둔다 */}
+      <BackButton fallback="/me" fallbackLabel="내 정보" className="mb-3" />
       <div className="mb-6">
         <h1 className="text-[28px] leading-tight font-extrabold tracking-[-0.03em] text-ink">내 3교시 돌아보기</h1>
         <p className="mt-1 text-[15px] text-ink-2">실제로 모인 3교시만 세요. 빠진 날과 안 모인 날은 빼요.</p>

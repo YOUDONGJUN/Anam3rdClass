@@ -63,7 +63,7 @@ describe('톡방 메시지 묶기', () => {
   })
 
   it('미리보기', () => {
-    expect(previewOf(msg('김고대', '2026-03-02T13:00:00Z', { deleted: true, body: null }))).toBe('지운 메시지예요')
+    expect(previewOf(msg('김고대', '2026-03-02T13:00:00Z', { deleted: true, body: null }))).toBe('삭제된 메시지예요')
     expect(
       previewOf(
         msg('김고대', '2026-03-02T13:00:00Z', {
@@ -144,7 +144,7 @@ describe('공감 · 답장', () => {
     const b = msg('나', '2026-03-02T13:01:00Z', { reply: { id: a.id, sender: '김고대', mine: false, preview: '안녕' } })
     const [da, db] = markDeleted([a, b], a.id)
     expect(da).toMatchObject({ deleted: true, body: null, reactions: [] })
-    expect(db.reply?.preview).toBe('지운 메시지예요')
+    expect(db.reply?.preview).toBe('삭제된 메시지예요')
     expect(db.deleted).toBe(false)
   })
 })

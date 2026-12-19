@@ -35,23 +35,23 @@ public class AdminAction {
         REVOKE_SANCTION("경고 취소"),
         APPOINT("교수 임명"),
         DISMISS("교수 해임"),
-        EDIT_PROFILE("정보 고치기"),
+        EDIT_PROFILE("정보 수정"),
         ASSIGN_EMAIL("이메일 넣기"),
         WITHDRAW("탈퇴시키기"),
-        DELETE_MEETUP("3교시 지우기"),
+        DELETE_MEETUP("3교시 삭제"),
         CANCEL_MEETUP("3교시 취소"),
-        EDIT_MEETUP("3교시 고치기"),
+        EDIT_MEETUP("3교시 수정"),
         KICK("3교시에서 내보내기"),
         TRANSFER_HOST("연 사람 넘기기"),
-        DELETE_NOTICE("공지 지우기"),
+        DELETE_NOTICE("공지 삭제"),
         RESOLVE_REPORT("신고 처리"),
         REOPEN_REPORT("신고 다시 열기"),
         ADD_SCHOOL("학교 추가"),
-        EDIT_SCHOOL("학교 고치기"),
+        EDIT_SCHOOL("학교 수정"),
         ADD_DOMAIN("도메인 추가"),
         REMOVE_DOMAIN("도메인 빼기"),
         ADD_DEPARTMENT("학과 추가"),
-        EDIT_DEPARTMENT("학과 고치기");
+        EDIT_DEPARTMENT("학과 수정");
 
         private final String label;
 

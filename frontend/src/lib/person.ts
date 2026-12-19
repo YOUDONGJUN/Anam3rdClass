@@ -49,8 +49,8 @@ export function cohortLocked(member: Pick<Member, 'cohortEditableUntil'>, now: D
  * 문장 사이 ' · '는 앞을 붙는 공백으로 해서 줄 첫머리에 오지 않게 한다
  */
 export function profileEditRule(role: Role, signupDay = false): string {
-  if (role === 'OWNER') return '이름\u2060·\u2060학과\u2060·\u2060기수를 언제든 고쳐요'
+  if (role === 'OWNER') return '이름\u2060·\u2060학과\u2060·\u2060기수를 언제든 수정해요'
   if (role === 'MANAGER') return '학과\u2060·\u2060기수는 언제든\u00a0· 이름은 대학원장에게 요청'
-  if (signupDay) return '가입한 오늘은 학과\u2060·\u2060기수를 고칠 수 있어요\u00a0· 내일부터 학과만 30일에 한 번'
+  if (signupDay) return '가입한 오늘은 학과\u2060·\u2060기수를 수정할 수 있어요\u00a0· 내일부터 학과만 30일에 한 번'
   return '학과는 30일에 한 번\u00a0· 기수\u2060·\u2060이름은 교수\u2060·\u2060대학원장에게 요청'
 }

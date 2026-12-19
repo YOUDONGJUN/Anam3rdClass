@@ -175,7 +175,7 @@ public class PushNotifier {
      * 시간·장소·참여비·모집 마감이 바뀌거나 단톡방 링크가 올라옴: 참여자에게 (고친 사람 빼고).
      * 한 번에 여럿이 바뀌면 시간·장소 → 참여비 → 모집 마감 → 단톡방 순으로 하나만 알린다 (자세한 건 상세에서).
      * 마감 뒤 시간이 바뀌어 다시 나갈 수 있게 됐으면 그것도 알린다.
-     * 교수·대학원장이 고쳤으면 연 사람에게는 "운영진이 고쳤어요"로 (바뀐 것이 제목·설명뿐이어도)
+     * 교수·대학원장이 고쳤으면 연 사람에게는 "운영진이 수정했어요"로 (바뀐 것이 제목·설명뿐이어도)
      */
     public void changed(Meetup meetup, Long actorId, Changes c) {
         String what;
@@ -202,7 +202,7 @@ public class PushNotifier {
         Long hostId = meetup.getHost().getId();
         if (c.byStaff() && !hostId.equals(actorId)) {
             push.send(List.of(hostId), new PushMessage(PushType.CHANGED, meetup.getTitle(),
-                    "운영진이 3교시를 고쳤어요" + (what == null ? "" : " · " + what), path(meetup), tag(meetup, "changed")));
+                    "운영진이 3교시를 수정했어요" + (what == null ? "" : " · " + what), path(meetup), tag(meetup, "changed")));
         }
         if (what == null) {
             return;
@@ -225,7 +225,7 @@ public class PushNotifier {
                 tag(meetup, "changed")));
         if (byStaff && !hostId.equals(actorId)) {
             push.send(List.of(hostId), new PushMessage(PushType.CHANGED, meetup.getTitle(),
-                    "운영진이 3교시를 " + (deleted ? "지웠어요" : "취소했어요") + " · " + when, to, tag(meetup, "changed")));
+                    "운영진이 3교시를 " + (deleted ? "삭제했어요" : "취소했어요") + " · " + when, to, tag(meetup, "changed")));
         }
     }
 
@@ -346,7 +346,7 @@ public class PushNotifier {
             settlement.holdRequest();
             return;
         }
-        push.send(to, settleMessage(settlement, (edited ? "정산을 고쳤어요" : "정산 요청") + " · 1인 "
+        push.send(to, settleMessage(settlement, (edited ? "정산을 수정했어요" : "정산 요청") + " · 1인 "
                 + won(settlement.getPerPerson())));
     }
 

@@ -248,7 +248,7 @@ public class MeetupSeriesService {
         participations.save(new Participation(next, host, now));
         notifier.opened(next);
         push.send(List.of(hostId), new PushMessage(PushType.SERIES, next.getTitle(),
-                "이번 주 정기 3교시를 열었어요 · 내용을 바꾸려면 고쳐 주세요", "/meetups/" + next.getId(), "series-" + seriesId));
+                "이번 주 정기 3교시를 열었어요 · 내용을 바꾸려면 수정해 주세요", "/meetups/" + next.getId(), "series-" + seriesId));
         return true;
     }
 

@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { useNavigate } from 'react-router'
-import { ChevronLeft, X } from 'lucide-react'
+import { useLocation } from 'react-router'
+import { X } from 'lucide-react'
 import { useAgreeTerms, useAuthConfig } from '../api/queries'
 import { useAuth } from '../auth/AuthContext'
+import { parentPath } from '../lib/backNav'
+import { BackButton } from '../components/BackButton'
 import { Brand } from '../components/Brand'
 import { Button, FormError } from '../components/ui'
 
@@ -27,7 +29,8 @@ function Contact() {
 }
 
 function DocFrame({ title, children }: { title: string; children: ReactNode }) {
-  const navigate = useNavigate()
+  const { pathname } = useLocation()
+  const { status } = useAuth()
   return (
     <div className="min-h-dvh bg-bg">
       <header className="bg-board pt-[env(safe-area-inset-top)]">
@@ -37,14 +40,7 @@ function DocFrame({ title, children }: { title: string; children: ReactNode }) {
         <div className="h-1 bg-accent" aria-hidden />
       </header>
       <main className="mx-auto max-w-2xl px-4 py-8">
-        <button
-          type="button"
-          onClick={() => ((window.history.state?.idx ?? 0) > 0 ? navigate(-1) : navigate('/'))}
-          className="mb-4 -ml-2 inline-flex h-10 items-center gap-1 rounded-lg px-2 text-[15px] font-semibold text-ink-2 hover:text-ink"
-        >
-          <ChevronLeft className="size-5" aria-hidden />
-          뒤로
-        </button>
+        <BackButton fallback={parentPath(pathname, status === 'authed')} className="mb-3" />
         <article className="rounded-3xl border border-line bg-surface px-5 py-7 sm:px-8">
           <h1 className="text-2xl font-extrabold tracking-[-0.02em] text-ink">{title}</h1>
           <p className="mt-1 text-sm text-ink-3">{TERMS_UPDATED}부터 적용</p>

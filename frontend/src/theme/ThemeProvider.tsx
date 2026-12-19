@@ -12,7 +12,7 @@ import {
 } from '../lib/theme'
 import { ThemeContext } from './ThemeContext'
 
-/** 로그인한 사람의 학교 색으로 화면을 칠한다. 색·밝기 선택은 이 기기에만 저장된다 */
+/** 로그인한 사람의 학교 색으로 화면을 칠한다. 색·테마 선택은 이 기기에만 저장된다 */
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const { member } = useAuth()
   const [prefs, setPrefs] = useState<ThemePrefs>(loadPrefs)

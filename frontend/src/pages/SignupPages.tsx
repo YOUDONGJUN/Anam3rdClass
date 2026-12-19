@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { Check, History, Mail } from 'lucide-react'
 import { api, ApiError } from '../api/client'
 import { useSignupOptions } from '../api/queries'
@@ -7,12 +7,14 @@ import type { AuthStep, EmailCodeSent } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
 import { useFinishLogin, useKakaoStep } from '../auth/loginSteps'
 import { AffiliationFields } from '../components/AffiliationFields'
+import { BackButton } from '../components/BackButton'
 import { Brand } from '../components/Brand'
 import { SchoolBadge } from '../components/SchoolBadge'
 import { Button, Field, FormError, Spinner } from '../components/ui'
 import { buttonClass, inputClass } from '../components/styles'
 import { useToast } from '../components/toastContext'
 import { TermsCheckbox } from './TermsPages'
+import { parentPath } from '../lib/backNav'
 import { useNow, useSlowServer } from '../lib/hooks'
 import { PASSWORD_RULE, passwordProblem } from '../lib/password'
 import { withEmailDomain } from '../lib/schools'
@@ -56,12 +58,17 @@ function AuthFrame({
   step,
   firstStep = '학교 이메일 인증',
   secondStep = '이름·기수·학과',
+  back = true,
 }: {
   children: ReactNode
   step?: 1 | 2
   firstStep?: string
   secondStep?: string
+  /** [뒤로] 버튼 (하단 메뉴가 없는 화면이라 아이폰에서 막다른 화면이 되지 않게). 카카오 확인 중에는 없다 */
+  back?: boolean
 }) {
+  const { pathname } = useLocation()
+  const { status } = useAuth()
   return (
     <div className="min-h-dvh bg-bg">
       <header className="bg-board pt-[env(safe-area-inset-top)]">
@@ -70,7 +77,8 @@ function AuthFrame({
         </div>
         <div className="h-1 bg-accent" aria-hidden />
       </header>
-      <main className="mx-auto max-w-md px-4 py-8">
+      <main className={`mx-auto max-w-md px-4 ${back ? 'pt-4 pb-8' : 'py-8'}`}>
+        {back && <BackButton fallback={parentPath(pathname, status === 'authed')} className="mb-3" />}
         <SlowNote />
         {step && (
           <ol className="mb-5 flex items-center gap-2 text-sm font-semibold" aria-label="가입 단계">
@@ -165,7 +173,7 @@ export function KakaoCallbackPage() {
 
   const message = immediateError ?? error
   return (
-    <AuthFrame>
+    <AuthFrame back={false}>
       {message ? (
         <div className="flex flex-col gap-4">
           <FormError message={message} />
@@ -964,7 +972,7 @@ function ProfileStep({ progress }: { progress: SignupProgress }) {
         <p className="rounded-xl bg-exit/25 px-4 py-3 text-sm leading-relaxed text-ink">
           <b>이름은 가입 후 직접 못 바꿔요.</b>
           <br />
-          기수·학과는 가입한 오늘 안에 내 정보에서 고칠 수 있어요. 그 뒤로 학과는 30일에 한 번 바꾸고, 기수는
+          기수·학과는 가입한 오늘 안에 내 정보에서 수정할 수 있어요. 그 뒤로 학과는 30일에 한 번 바꾸고, 기수는
           교수·대학원장에게 요청해요.
         </p>
         <TermsCheckbox checked={agree} onChange={setAgree} error={fieldError('agree')} />

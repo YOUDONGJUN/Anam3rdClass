@@ -351,7 +351,7 @@ export function ChatBubble({
                 } ${!muted && m.mentionsMe ? 'ring-2 ring-accent' : ''}`}
               >
                 {m.deleted ? (
-                  '지운 메시지예요'
+                  '삭제된 메시지예요'
                 ) : m.hidden ? (
                   '차단한 원우의 메시지예요'
                 ) : m.body ? (

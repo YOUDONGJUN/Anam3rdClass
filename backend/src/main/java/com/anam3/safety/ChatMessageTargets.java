@@ -46,7 +46,7 @@ public class ChatMessageTargets {
     /** 신고 기록에 남길 내용: 글 + 사진 수. 신고 전에 지웠으면 그렇다고 남긴다 */
     public static String body(ChatMessage m) {
         if (m.isDeleted()) {
-            return "(신고하기 전에 보낸 사람이 지운 메시지예요)";
+            return "(신고하기 전에 보낸 사람이 삭제한 메시지예요)";
         }
         if (m.getSticker() != null) {
             return "[" + ChatStickers.preview(m.getSticker()) + "]";

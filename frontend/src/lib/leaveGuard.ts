@@ -2,15 +2,33 @@ import { useEffect } from 'react'
 
 /**
  * 쓰던 내용이 있는 화면에서 나가기 전에 묻기.
- * 화면 안의 [뒤로]·[돌아가기] 버튼과 안드로이드 뒤로가기는 confirmLeave() 를 거친다.
+ * 화면 안의 [뒤로]·[취소] 버튼과 안드로이드 뒤로가기는 confirmLeave() 를 거친다.
+ * 아이폰 밀어서 뒤로는 물을 수 없어서, 지킬 내용이 있는 동안은 밀기를 막는다 (hasLeaveGuard · onLeaveGuardChange).
  * 새로고침·탭 닫기는 브라우저가 묻는다 (beforeunload). 웹 브라우저의 뒤로 버튼은 막을 수 없어서,
  * 3교시 열기는 따로 임시저장한다 (readSaved · writeSaved — 앱이 닫혀도 남는다).
  */
 let guard: (() => boolean) | null = null
+const listeners = new Set<() => void>()
+
+function setGuard(next: (() => boolean) | null) {
+  guard = next
+  listeners.forEach((fn) => fn())
+}
 
 /** 나가도 되는지. 지킬 내용이 없으면 바로 true */
 export function confirmLeave(): boolean {
   return guard ? guard() : true
+}
+
+/** 지금 나가기 전에 물어야 하는지 */
+export function hasLeaveGuard(): boolean {
+  return guard !== null
+}
+
+/** 물어야 하는지가 바뀌면 부른다. 해제 함수를 돌려준다 */
+export function onLeaveGuardChange(fn: () => void): () => void {
+  listeners.add(fn)
+  return () => void listeners.delete(fn)
 }
 
 /** active 인 동안 나가기 전에 message 로 묻는다 */
@@ -18,11 +36,11 @@ export function useLeaveGuard(active: boolean, message = '쓰던 내용이 사�
   useEffect(() => {
     if (!active) return
     const ask = () => window.confirm(message)
-    guard = ask
+    setGuard(ask)
     const onBeforeUnload = (e: BeforeUnloadEvent) => e.preventDefault()
     window.addEventListener('beforeunload', onBeforeUnload)
     return () => {
-      if (guard === ask) guard = null
+      if (guard === ask) setGuard(null)
       window.removeEventListener('beforeunload', onBeforeUnload)
     }
   }, [active, message])

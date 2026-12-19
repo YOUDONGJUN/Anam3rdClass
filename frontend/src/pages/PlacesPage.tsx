@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router'
 import { ArrowUpRight, MapPin, Plus } from 'lucide-react'
 import { usePlaceCollection } from '../api/queries'
 import type { PlaceItem } from '../api/types'
+import { BackButton } from '../components/BackButton'
 import { FavoriteButton } from '../components/FavoriteButton'
 import { MapPickSheet } from '../components/PlaceCard'
 import { EmptyState, ErrorState, Segmented, Spinner } from '../components/ui'
@@ -28,6 +29,8 @@ export function PlacesPage() {
 
   return (
     <div className="max-w-2xl">
+      {/* 내 정보에서 들어오는 화면 — 하단 메뉴에 없어서 돌아갈 길을 둔다 */}
+      <BackButton fallback="/me" fallbackLabel="내 정보" className="mb-3" />
       <div className="mb-6">
         <h1 className="text-[28px] leading-tight font-extrabold tracking-[-0.03em] text-ink">가게 모음</h1>
         <p className="mt-1 text-[15px] text-ink-2">

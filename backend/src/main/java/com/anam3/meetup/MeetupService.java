@@ -387,7 +387,7 @@ public class MeetupService {
         // 인원을 바꿀 수 있으니 참여·나가기와 겹치지 않게 잠그고 읽는다
         Meetup meetup = meetups.findByIdForUpdate(id).orElseThrow(MeetupService::notFound);
         if (!canModerate(meetup, viewer)) {
-            throw ApiException.forbidden("3교시를 연 사람만 고칠 수 있어요");
+            throw ApiException.forbidden("3교시를 연 사람만 수정할 수 있어요");
         }
         checkOpen(meetup);
         List<String> purposes = purposes(req.purposes());
@@ -772,11 +772,11 @@ public class MeetupService {
     public void delete(LoginMember viewer, Long id) {
         Meetup meetup = meetups.findByIdForUpdate(id).orElseThrow(MeetupService::notFound);
         if (!canModerate(meetup, viewer)) {
-            throw ApiException.forbidden("3교시를 연 사람만 지울 수 있어요");
+            throw ApiException.forbidden("3교시를 연 사람만 삭제할 수 있어요");
         }
         if (!canDelete(meetup, viewer, clock.instant())) {
             throw new ApiException(HttpStatus.FORBIDDEN, "DELETE_LOCKED",
-                    "다른 원우가 참여했거나 지난 3교시는 지울 수 없어요. 열려 있으면 취소해 주세요");
+                    "다른 원우가 참여했거나 지난 3교시는 삭제할 수 없어요. 열려 있으면 취소해 주세요");
         }
         // 아직 열려 있던 3교시면 참여자 · 빈자리 대기자에게 취소를 알린다 (지우면 기록이 사라지니 먼저 읽어 둔다)
         List<Long> people = new ArrayList<>();

@@ -275,7 +275,7 @@ function DepartmentRow({ d, editable }: { d: Department; editable: boolean }) {
           onChange={(e) => setLatestCohort(e.target.value.replace(/\D/g, '').slice(0, 3))}
         />
         <span className="flex shrink-0 gap-2">
-          <Button size="sm" loading={updateDepartment.isPending} disabled={!name.trim() || !shortName.trim()} onClick={() => save(d.active, '학과를 고쳤어요')}>
+          <Button size="sm" loading={updateDepartment.isPending} disabled={!name.trim() || !shortName.trim()} onClick={() => save(d.active, '학과를 수정했어요')}>
             저장
           </Button>
           <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>
@@ -298,7 +298,7 @@ function DepartmentRow({ d, editable }: { d: Department; editable: boolean }) {
         <span className="flex shrink-0 gap-1">
           <button
             type="button"
-            aria-label={`${d.name} 고치기`}
+            aria-label={`${d.name} 수정`}
             onClick={() => setEditing(true)}
             className="flex size-9 items-center justify-center rounded-lg text-ink-3 hover:bg-surface-2 hover:text-ink"
           >
@@ -438,7 +438,7 @@ function SchoolCard({ school, editable }: { school: School; editable: boolean })
           </span>
         </span>
         <span className="flex shrink-0 items-center gap-1 text-sm font-semibold text-accent-ink">
-          {editable ? (open ? '접기' : '고치기') : open ? '접기' : '보기'}
+          {editable ? (open ? '접기' : '수정') : open ? '접기' : '보기'}
           <ChevronDown className={`size-4 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden />
         </span>
       </button>
@@ -529,7 +529,7 @@ export function Schools() {
   return (
     <div className="flex flex-col gap-3">
       <p className="px-1 text-sm text-ink-3">
-        {isOwner ? '학과·최신 기수는 공개 자료로 넣은 값이에요. 학교별로 확인해 주세요' : '학교 정보는 대학원장만 고칠 수 있어요'}
+        {isOwner ? '학과·최신 기수는 공개 자료로 넣은 값이에요. 학교별로 확인해 주세요' : '학교 정보는 대학원장만 수정할 수 있어요'}
       </p>
       {schools.data.map((s) => (
         <SchoolCard key={s.id} school={s} editable={isOwner} />

@@ -37,9 +37,9 @@ export function MemoryCard({
   const urls = m.photos.map((p) => p.url)
 
   async function del() {
-    if (!(await confirm('이 추억을 지울까요?\n\n• 사진도 함께 지워지고 되돌릴 수 없어요'))) return
+    if (!(await confirm('이 추억을 삭제할까요?\n\n• 사진도 함께 지워지고 되돌릴 수 없어요'))) return
     remove.mutate(m.id, {
-      onSuccess: () => toast.show('추억을 지웠어요'),
+      onSuccess: () => toast.show('추억을 삭제했어요'),
       onError: (e) => toast.show(e.message, 'error'),
     })
   }
@@ -146,7 +146,7 @@ export function MemoryCard({
                 type="button"
                 onClick={() => void del()}
                 disabled={remove.isPending}
-                aria-label="추억 지우기"
+                aria-label="추억 삭제"
                 className="hit flex size-9 items-center justify-center rounded-lg text-ink-3 hover:bg-danger-soft hover:text-danger-ink"
               >
                 <Trash2 className="size-4" aria-hidden />

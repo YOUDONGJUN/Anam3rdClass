@@ -319,7 +319,7 @@ function SettlementBody({ m, s, onEdit }: { m: MeetupDetail; s: SettlementView; 
             {s.editable && (
               <Button variant="ghost" size="sm" onClick={onEdit}>
                 <Pencil className="size-4" aria-hidden />
-                고치기
+                수정
               </Button>
             )}
             <button
@@ -396,7 +396,7 @@ function SettlementSheet({ m, editing, onClose }: { m: MeetupDetail; editing: bo
       { id: m.id, action: { kind: editing ? 'update' : 'create', input: { total: total as number, refs: [...picked] } } },
       {
         onSuccess: () => {
-          toast.show(editing ? '정산을 고쳤어요' : '정산을 요청했어요', 'ok')
+          toast.show(editing ? '정산을 수정했어요' : '정산을 요청했어요', 'ok')
           ref.current?.close()
         },
         onError: (err) => setError(err.message),
@@ -413,7 +413,7 @@ function SettlementSheet({ m, editing, onClose }: { m: MeetupDetail; editing: bo
     >
       <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-line bg-surface px-5 py-4">
         <h2 id="settle-sheet-title" className="text-lg font-extrabold">
-          {editing ? '정산 고치기' : '정산하기'}
+          {editing ? '정산 수정' : '정산하기'}
         </h2>
         <button
           type="button"
@@ -508,7 +508,7 @@ function SettlementSheet({ m, editing, onClose }: { m: MeetupDetail; editing: bo
             닫기
           </Button>
           <Button type="submit" className="flex-1" loading={busy}>
-            {editing ? '고치기' : '정산 요청'}
+            {editing ? '수정 완료' : '정산 요청'}
           </Button>
         </div>
       </form>

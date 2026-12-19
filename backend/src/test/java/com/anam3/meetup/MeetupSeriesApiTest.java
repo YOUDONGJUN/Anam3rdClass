@@ -67,7 +67,7 @@ class MeetupSeriesApiTest extends ApiTestSupport {
                 .andExpect(jsonPath("$.participantCount").value(1))
                 .andExpect(jsonPath("$.hosting").value(false));
         assertThat(seriesPushes("host-phone")).extracting(PushMessage::body)
-                .containsExactly("이번 주 정기 3교시를 열었어요 · 내용을 바꾸려면 고쳐 주세요");
+                .containsExactly("이번 주 정기 3교시를 열었어요 · 내용을 바꾸려면 수정해 주세요");
     }
 
     @Test

@@ -629,7 +629,7 @@ export function MemberDialog({ member: m, onClose }: { member: AdminMember; onCl
     setError(null)
     updateProfile.mutate(
       { id: m.id, name: name.trim(), cohort: Number(cohort), departmentId },
-      { onSuccess: () => toast.show('프로필을 고쳤어요', 'ok'), onError: fail },
+      { onSuccess: () => toast.show('프로필을 수정했어요', 'ok'), onError: fail },
     )
   }
 
@@ -692,8 +692,8 @@ export function MemberDialog({ member: m, onClose }: { member: AdminMember; onCl
 
         {canManage && (
           <form onSubmit={saveProfile} className="flex flex-col gap-4" noValidate>
-            <h3 className="text-[15px] font-extrabold">이름·기수·학과 고치기</h3>
-            <p className="-mt-2 text-sm text-ink-3">원우가 요청하면 여기서 고쳐요</p>
+            <h3 className="text-[15px] font-extrabold">이름·기수·학과 수정</h3>
+            <p className="-mt-2 text-sm text-ink-3">원우가 요청하면 여기서 수정해요</p>
             <Field label="이름">
               {({ id }) => <input id={id} className={inputClass} value={name} onChange={(e) => setName(e.target.value)} />}
             </Field>

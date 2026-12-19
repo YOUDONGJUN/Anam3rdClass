@@ -139,7 +139,7 @@ export function MessageMenu({
         {onSetPlace && <Item icon={MapPin} label="1차 장소로 정하기" onClick={() => choose(onSetPlace)} />}
         {canPin && <Item icon={Megaphone} label={pinnedHere ? '톡방 공지 내리기' : '톡방 공지로 올리기'} onClick={() => choose(onPin)} />}
         {m.mine ? (
-          <Item icon={Trash2} label="지우기" danger onClick={() => choose(onDelete)} />
+          <Item icon={Trash2} label="삭제" danger onClick={() => choose(onDelete)} />
         ) : (
           <Item icon={Flag} label="신고·차단" onClick={() => choose(onReport)} />
         )}

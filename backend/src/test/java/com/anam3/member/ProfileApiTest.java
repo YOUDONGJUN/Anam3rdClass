@@ -69,7 +69,7 @@ class ProfileApiTest extends ApiTestSupport {
         clock.advance(Duration.ofDays(1));
         put("/api/me/profile", token, profile(null, 62, inyung))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.message").value("기수는 가입한 날에만 직접 고칠 수 있어요. 교수·대학원장에게 요청해 주세요"));
+                .andExpect(jsonPath("$.message").value("기수는 가입한 날에만 직접 수정할 수 있어요. 교수·대학원장에게 요청해 주세요"));
         put("/api/me/profile", token, profile(null, 61, departmentId("KU", "빅융")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.cohort").value(61))

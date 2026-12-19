@@ -170,7 +170,7 @@ public class QuestionService {
         Meetup meetup = meetups.findWithHost(meetupId).orElseThrow(() -> ApiException.notFound("3교시를 찾을 수 없어요"));
         Long askerId = askerOf(meetupId, questionId);
         if (!canDelete(meetup, viewer, askerId)) {
-            throw ApiException.forbidden("지울 수 없어요");
+            throw ApiException.forbidden("삭제할 수 없어요");
         }
         jdbc.update("delete from meetup_questions where id = ?", questionId);
         return list(viewer, meetupId);

@@ -239,7 +239,7 @@ class ChatApiTest extends ApiTestSupport {
         delete(url() + "/" + mine, anam).andExpect(status().isNoContent());
         get(url(), host).andExpect(jsonPath("$.messages[0].deleted").value(true))
                 .andExpect(jsonPath("$.messages[0].body").value(nullValue()));
-        get("/api/me/chats", host).andExpect(jsonPath("$.rooms[0].lastPreview").value("지운 메시지예요"))
+        get("/api/me/chats", host).andExpect(jsonPath("$.rooms[0].lastPreview").value("삭제된 메시지예요"))
                 .andExpect(jsonPath("$.totalUnread").value(0));
     }
 
@@ -388,7 +388,7 @@ class ChatApiTest extends ApiTestSupport {
 
         // 원래 메시지를 지우면 "지운 메시지예요". 지운 메시지 · 안내 줄에는 답장할 수 없다
         delete(url() + "/" + question, host).andExpect(status().isNoContent());
-        get(url(), anam).andExpect(jsonPath("$.messages[1].reply.preview").value("지운 메시지예요"));
+        get(url(), anam).andExpect(jsonPath("$.messages[1].reply.preview").value("삭제된 메시지예요"));
         post(url(), anam, "{\"body\":\"네\",\"replyToId\":" + question + "}").andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("REPLY_GONE"));
         post("/api/meetups/" + meetupId + "/join", horang, null).andExpect(status().isOk());

@@ -159,7 +159,7 @@ public class NoticeService {
 
     private static void checkEditable(LoginMember viewer, Notice notice) {
         if (!canEdit(viewer, notice)) {
-            throw ApiException.forbidden("글쓴이만 고치거나 지울 수 있어요");
+            throw ApiException.forbidden("글쓴이만 수정하거나 삭제할 수 있어요");
         }
     }
 

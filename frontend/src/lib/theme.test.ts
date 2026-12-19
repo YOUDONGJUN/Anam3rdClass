@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { resolveTheme } from './theme'
 
 describe('resolveTheme', () => {
-  it('기본값은 학교 색 + 자동 밝기', () => {
+  it('기본값은 학교 색 + 자동 테마', () => {
     expect(resolveTheme({ color: 'school', mode: 'system' }, 'KU', false)).toEqual({
       theme: 'school',
       school: 'KU',
@@ -19,7 +19,7 @@ describe('resolveTheme', () => {
     })
   })
 
-  it('밝기를 직접 고르면 휴대폰 설정을 따르지 않는다', () => {
+  it('라이트 · 다크를 직접 고르면 휴대폰 설정을 따르지 않는다', () => {
     expect(resolveTheme({ color: 'school', mode: 'dark' }, 'HANYANG', false).mode).toBe('dark')
     expect(resolveTheme({ color: 'school', mode: 'light' }, 'HANYANG', true).mode).toBe('light')
   })

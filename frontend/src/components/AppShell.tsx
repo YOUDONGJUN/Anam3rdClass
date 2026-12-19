@@ -6,6 +6,7 @@ import { useAuth } from '../auth/AuthContext'
 import { useToast } from './toastContext'
 import { useOffline, useSlowServer } from '../lib/hooks'
 import { SERVICE } from '../lib/credit'
+import { isApp } from '../lib/native'
 import { useServiceName } from '../lib/useServiceName'
 import { affiliation, isStaff } from '../lib/person'
 import { Brand } from './Brand'
@@ -272,11 +273,16 @@ function HeaderLink({ item: { to, label, Icon, badge, badgeLabel } }: { item: Na
   )
 }
 
+/**
+ * 하단 메뉴 탭. 앱에서는 탭끼리 옮겨 다녀도 뒤로가기에 쌓지 않는다 —
+ * 탭 첫 화면에서 뒤로는 3교시로(안드로이드), 아이폰은 밀어도 가지 않는다 (lib/backNav.ts)
+ */
 function TabLink({ item: { to, label, Icon, end, badge, badgeLabel } }: { item: NavItem }) {
   return (
     <NavLink
       to={to}
       end={end}
+      replace={isApp}
       className={({ isActive }) =>
         `relative flex flex-col items-center justify-center gap-1 text-[11px] ${
           isActive ? 'font-extrabold text-ink' : 'font-semibold text-ink-3'

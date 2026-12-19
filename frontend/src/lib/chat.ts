@@ -95,7 +95,7 @@ export function placeNameIn(m: ChatMessage): string {
 /** 톡방 목록·알림에 보일 한 줄 */
 export function previewOf(message: ChatMessage): string {
   if (isNotice(message)) return noticeText(message)
-  if (message.deleted) return '지운 메시지예요'
+  if (message.deleted) return '삭제된 메시지예요'
   if (message.hidden) return '차단한 원우의 메시지예요'
   if (message.sticker) return `(이모티콘) ${stickerOf(message.sticker)?.label ?? ''}`.trim()
   if (message.body) return message.body
@@ -166,7 +166,7 @@ export function markDeleted(messages: ChatMessage[], id: number): ChatMessage[] 
     m.id === id
       ? { ...m, deleted: true, body: null, sticker: null, photos: [], reactions: [], reply: null }
       : m.reply?.id === id
-        ? { ...m, reply: { ...m.reply, preview: '지운 메시지예요' } }
+        ? { ...m, reply: { ...m.reply, preview: '삭제된 메시지예요' } }
         : m,
   )
 }

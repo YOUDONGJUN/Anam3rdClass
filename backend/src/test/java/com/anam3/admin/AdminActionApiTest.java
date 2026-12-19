@@ -92,7 +92,7 @@ class AdminActionApiTest extends ApiTestSupport {
                 // 해임된 뒤에도 그때 직책(교수)으로 보인다
                 .andExpect(jsonPath("$[4].actorName").value("이안암"))
                 .andExpect(jsonPath("$[4].actorRole").value("MANAGER"))
-                .andExpect(jsonPath("$[7].label").value("정보 고치기"))
+                .andExpect(jsonPath("$[7].label").value("정보 수정"))
                 // 이름은 바뀌었다는 것만 남긴다
                 .andExpect(jsonPath("$[7].detail").value("이름 · 기수 61기 → 60기"))
                 .andExpect(jsonPath("$[7].targetAffiliation").value("고려대 · 60기"))

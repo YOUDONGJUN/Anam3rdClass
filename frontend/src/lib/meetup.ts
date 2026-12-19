@@ -120,8 +120,8 @@ export function statusView(
     case 'RECRUITING':
       return { label: '모집중', tone: 'accent' }
     case 'CONFIRMED': {
-      // 최소 인원이 없는 3교시는 열자마자 "확정". 못 들어가는 까닭을 붙인다 — 정원이 찼으면 만석, 마감이 지났으면 마감
-      const word = m.minPeople === null ? '확정' : '성사'
+      // 최소 인원이 없는 3교시도 열자마자 "성사" (같은 상태는 한 말로). 못 들어가는 까닭을 붙인다 — 정원이 찼으면 만석, 마감이 지났으면 마감
+      const word = '성사'
       if (m.joinable) return { label: word, tone: 'ok' }
       const full = m.maxPeople !== null && m.participantCount >= m.maxPeople
       return { label: `${word} · ${full ? '만석' : '마감'}`, tone: 'ok' }
@@ -228,7 +228,7 @@ export function openChatError(url: string): string | null {
  */
 export function lateJoinConfirm(m: Pick<MeetupSummary, 'deadlineAt'>, now: Date = new Date()): string | null {
   if (new Date(m.deadlineAt).getTime() > now.getTime()) return null
-  return '마감이 지난 3교시예요. 참여하면 취소할 수 없어요.\n\n• 못 가게 되면 단톡방에서 직접 알려 주세요\n\n참여할까요?'
+  return '마감이 지난 3교시예요. 참여하면 취소할 수 없어요.\n\n• 못 가게 되면 톡방에서 직접 알려 주세요\n\n참여할까요?'
 }
 
 const NAME_NOTICE_KEY = 'anam3.nameNotice'

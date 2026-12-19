@@ -16,7 +16,7 @@ export function Actions({ onOpenMember }: { onOpenMember: (memberId: number) => 
   if (data.length === 0)
     return (
       <div className={cardClass}>
-        <EmptyState title="아직 기록이 없어요" body="이용 정지·교수 임명·지우기·신고 처리를 하면 여기 남아요." />
+        <EmptyState title="아직 기록이 없어요" body="이용 정지·교수 임명·삭제·신고 처리를 하면 여기 남아요." />
       </div>
     )
   return (

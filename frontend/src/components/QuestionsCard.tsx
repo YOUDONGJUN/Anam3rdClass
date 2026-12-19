@@ -74,9 +74,9 @@ function QuestionItem({ meetupId, q, canAnswer, now }: { meetupId: number; q: Me
           <button
             type="button"
             className="hit -mr-1 shrink-0 rounded-lg p-1.5 text-ink-3 hover:bg-surface-2 hover:text-ink"
-            aria-label="질문 지우기"
+            aria-label="질문 삭제"
             onClick={async () => {
-              if (!(await confirm('이 질문을 지울까요?'))) return
+              if (!(await confirm('이 질문을 삭제할까요?'))) return
               action.mutate({ kind: 'delete', id: q.id }, { onError: (e) => toast.show(e.message, 'error') })
             }}
           >
@@ -101,7 +101,7 @@ function QuestionItem({ meetupId, q, canAnswer, now }: { meetupId: number; q: Me
           className="hit ml-7 self-start text-[13px] font-semibold text-accent-ink underline underline-offset-2"
           onClick={() => setAnswering(true)}
         >
-          {q.answer ? '답 고치기' : '답하기'}
+          {q.answer ? '답 수정' : '답하기'}
         </button>
       )}
       {answering && (

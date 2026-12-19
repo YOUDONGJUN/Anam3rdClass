@@ -67,7 +67,7 @@ import { formatDate } from '../lib/time'
 import { isThemedSchool, type ThemeColor, type ThemeMode } from '../lib/theme'
 import { useTheme } from '../theme/ThemeContext'
 
-/** 화면 색·밝기 (이 기기에만 저장) */
+/** 화면 색·테마(라이트 · 다크) (이 기기에만 저장) */
 function ThemeSettings({ schoolName }: { schoolName: string }) {
   const theme = useTheme()
   const themed = isThemedSchool(theme.schoolCode)
@@ -92,15 +92,15 @@ function ThemeSettings({ schoolName }: { schoolName: string }) {
         </div>
       )}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <span className="text-[15px] font-semibold text-ink">밝기</span>
+        <span className="text-[15px] font-semibold text-ink">테마</span>
         <Segmented<ThemeMode>
-          label="화면 밝기"
+          label="화면 테마"
           value={theme.mode}
           onChange={theme.setMode}
           options={[
             { value: 'system', label: '자동' },
-            { value: 'light', label: '밝게' },
-            { value: 'dark', label: '어둡게' },
+            { value: 'light', label: '라이트' },
+            { value: 'dark', label: '다크' },
           ]}
         />
       </div>
@@ -336,7 +336,7 @@ function ProfileSheet({ member, onClose }: { member: Member; onClose: () => void
       { name: nameEditable ? name.trim() : undefined, cohort: Number(cohort), departmentId },
       {
         onSuccess: () => {
-          toast.show('내 정보를 고쳤어요', 'ok')
+          toast.show('내 정보를 수정했어요', 'ok')
           ref.current?.close()
         },
         onError: (err) => setError(err.message),
@@ -353,7 +353,7 @@ function ProfileSheet({ member, onClose }: { member: Member; onClose: () => void
     >
       <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-line bg-surface px-5 py-4">
         <h2 id="profile-sheet-title" className="text-lg font-extrabold">
-          내 정보 고치기
+          내 정보 수정
         </h2>
         <button
           type="button"
@@ -458,7 +458,7 @@ function PayLinksCard({ member }: { member: Member }) {
         onSuccess: (m) => {
           setTossId(m.tossId ?? '')
           setKakaoPayUrl(m.kakaoPayUrl ?? '')
-          toast.show(m.tossId || m.kakaoPayUrl ? '송금 링크를 저장했어요' : '송금 링크를 지웠어요', 'ok')
+          toast.show(m.tossId || m.kakaoPayUrl ? '송금 링크를 저장했어요' : '송금 링크를 삭제했어요', 'ok')
         },
         onError: (err) => setError(err.message),
       },
@@ -718,7 +718,7 @@ export function MyPage() {
               className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl bg-board-2 px-3 text-sm font-bold text-on-board hover:brightness-110"
             >
               <Pencil className="size-4" aria-hidden />
-              고치기
+              수정
             </button>
           </div>
           <div className="mt-3 text-sm text-on-board-2 sm:ml-[72px]">

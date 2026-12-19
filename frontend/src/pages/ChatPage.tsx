@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type CSSProperties, type KeyboardEvent, type MouseEvent } from 'react'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useParams } from 'react-router'
 import {
   ArrowDown,
   ArrowUp,
   Bell,
   BellOff,
-  ChevronLeft,
   ChevronUp,
   AtSign,
   ChartColumn,
@@ -21,6 +20,7 @@ import {
 import { ApiError } from '../api/client'
 import { useChatRoom } from '../api/chat'
 import { useMeetup, useMeetupMemories } from '../api/queries'
+import { BackButton } from '../components/BackButton'
 import { AfterSheet } from '../components/chat/AfterSheet'
 import { PlaceSheet } from '../components/chat/PlaceSheet'
 import { PollSheet } from '../components/chat/PollSheet'
@@ -165,7 +165,6 @@ function MentionList({
 
 export function ChatPage() {
   const id = Number(useParams().id)
-  const navigate = useNavigate()
   const toast = useToast()
   const confirm = useConfirm()
   const room = useChatRoom(id)
@@ -207,7 +206,6 @@ export function ChatPage() {
   /** 1차 장소 바꾸기 창 (메시지에서 꺼낸 장소 이름을 미리 넣는다). null 이면 닫힘 */
   const [placeFrom, setPlaceFrom] = useState<string | null>(null)
   const viewport = useVisualViewport()
-  const canGoBack = (window.history.state?.idx ?? 0) > 0
 
   const listRef = useRef<HTMLDivElement>(null)
   const topRef = useRef<HTMLDivElement>(null)
@@ -387,14 +385,7 @@ export function ChatPage() {
   if (error) {
     return (
       <div className="px-4 pt-6">
-        <button
-          type="button"
-          onClick={() => (canGoBack ? navigate(-1) : navigate(`/meetups/${id}`))}
-          className="-ml-2 inline-flex h-11 items-center gap-1 rounded-lg px-2 text-[15px] font-semibold text-ink-2 hover:text-ink"
-        >
-          <ChevronLeft className="size-5" aria-hidden />
-          뒤로
-        </button>
+        <BackButton fallback={`/meetups/${id}`} fallbackLabel="3교시로" />
         <ErrorState
           message={error.status === 403 ? '함께하는 원우만 톡방에 들어갈 수 있어요' : error.message}
           onRetry={error.status === 403 ? undefined : () => room.reload()}
@@ -648,7 +639,7 @@ export function ChatPage() {
   }
 
   async function deleteMessage(m: ChatMessage) {
-    if (!(await confirm('이 메시지를 지울까요?\n\n• 모두에게 "지운 메시지"로 보여요'))) return
+    if (!(await confirm('이 메시지를 삭제할까요?\n\n• 모두에게 "삭제된 메시지"로 보여요'))) return
     try {
       await remove(m.id)
       if (replyTo?.id === m.id) setReplyTo(null)
@@ -682,14 +673,7 @@ export function ChatPage() {
     >
       {/* 머리: 뒤로 · 3교시 이름 · (접어 둔 공지) · 알림 끄기 · 3교시 보기 */}
       <header className="flex shrink-0 items-center gap-1 border-b border-line bg-surface px-2 pt-[env(safe-area-inset-top)] lg:pt-0">
-        <button
-          type="button"
-          onClick={() => (canGoBack ? navigate(-1) : navigate(`/meetups/${id}`))}
-          aria-label="뒤로"
-          className="flex size-11 shrink-0 items-center justify-center rounded-lg text-ink-2 hover:bg-surface-2 hover:text-ink"
-        >
-          <ChevronLeft className="size-6" aria-hidden />
-        </button>
+        <BackButton fallback={`/meetups/${id}`} fallbackLabel="3교시로" iconOnly />
         <div className="min-w-0 flex-1 py-2">
           <h1 className="truncate text-[16px] font-extrabold text-ink">{page?.title ?? '톡방'}</h1>
           {page && (

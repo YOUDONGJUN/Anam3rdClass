@@ -23,62 +23,67 @@ export function PlaceCard({ m, now }: { m: MeetupDetail; now: Date }) {
     ? [MAP_SITE[site].label, m.region].filter(Boolean).join(' · ')
     : (m.region ?? '이름으로 지도에서 찾아요')
 
+  // 좁은 폰에서는 가게 이름을 한 줄 다 쓰고 ★ · [지도 보기]를 아랫줄 오른쪽으로 내린다 (이름이 한 글자씩 세로로 끊기지 않게)
   return (
-    <div className="flex items-center gap-3 rounded-2xl border border-line-strong bg-surface py-2.5 pr-2.5 pl-3">
-      <span
-        aria-hidden
-        className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-surface-2 text-ink-2"
-      >
-        <MapPin className="size-5" />
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="text-base leading-snug font-extrabold tracking-[-0.01em] [overflow-wrap:anywhere] text-ink">
-          <span className="sr-only">장소 </span>
-          {placeLabel(m.place)}
-          {m.placeConfirmedAt && (
-            <span
-              title={`${formatDateTime(m.placeConfirmedAt, now)} 연 사람이 확정`}
-              className="ml-1.5 inline-flex rounded-md bg-ok-soft px-1.5 py-px align-[2px] text-[12px] font-bold whitespace-nowrap text-ok-ink"
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-2xl border border-line-strong bg-surface py-2.5 pr-2.5 pl-3">
+      <div className="flex min-w-0 flex-[1_1_13rem] items-center gap-3">
+        <span
+          aria-hidden
+          className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-surface-2 text-ink-2"
+        >
+          <MapPin className="size-5" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-base leading-snug font-extrabold tracking-[-0.01em] break-keep [overflow-wrap:anywhere] text-ink">
+            <span className="sr-only">장소 </span>
+            {placeLabel(m.place)}
+            {m.placeConfirmedAt && (
+              <span
+                title={`${formatDateTime(m.placeConfirmedAt, now)} 연 사람이 확정`}
+                className="ml-1.5 inline-flex rounded-md bg-ok-soft px-1.5 py-px align-[2px] text-[12px] font-bold whitespace-nowrap text-ok-ink"
+              >
+                장소 확정
+              </span>
+            )}
+          </p>
+          <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[12.5px] font-semibold text-ink-3">
+            {site && (
+              <span aria-hidden className="size-2.5 shrink-0 rounded-[3px]" style={{ backgroundColor: MAP_SITE[site].color }} />
+            )}
+            <span className="truncate">{sub}</span>
+          </p>
+          {legacy && m.canEdit && (
+            <Link
+              to={`/meetups/${m.id}/edit`}
+              className="hit mt-1 inline-flex items-center gap-1 text-[13px] font-bold text-accent-ink underline underline-offset-2"
             >
-              장소 확정
-            </span>
+              <Pencil className="size-3.5" aria-hidden />
+              가게 이름 적기
+            </Link>
           )}
-        </p>
-        <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[12.5px] font-semibold text-ink-3">
-          {site && (
-            <span aria-hidden className="size-2.5 shrink-0 rounded-[3px]" style={{ backgroundColor: MAP_SITE[site].color }} />
-          )}
-          <span className="truncate">{sub}</span>
-        </p>
-        {legacy && m.canEdit && (
-          <Link
-            to={`/meetups/${m.id}/edit`}
-            className="hit mt-1 inline-flex items-center gap-1 text-[13px] font-bold text-accent-ink underline underline-offset-2"
+        </div>
+      </div>
+      <div className="ml-auto flex shrink-0 items-center gap-1.5">
+        {!legacy && (
+          <FavoriteButton place={{ name: m.place, location: m.location ?? null, region: m.region ?? null, placeUrl: url }} />
+        )}
+        {url ? (
+          <a href={url} target="_blank" rel="noreferrer" className={buttonClass('secondary', 'sm', 'shrink-0 gap-0.5')}>
+            지도 보기
+            <ArrowUpRight className="size-4 text-ink-3" aria-hidden />
+            <span className="sr-only"> ({MAP_SITE[site!].label}, 새 창)</span>
+          </a>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setPicking(true)}
+            className={buttonClass('secondary', 'sm', 'shrink-0 gap-0.5')}
           >
-            <Pencil className="size-3.5" aria-hidden />
-            가게 이름 적기
-          </Link>
+            지도 보기
+            <ArrowUpRight className="size-4 text-ink-3" aria-hidden />
+          </button>
         )}
       </div>
-      {!legacy && (
-        <FavoriteButton place={{ name: m.place, location: m.location ?? null, region: m.region ?? null, placeUrl: url }} />
-      )}
-      {url ? (
-        <a href={url} target="_blank" rel="noreferrer" className={buttonClass('secondary', 'sm', 'shrink-0 gap-0.5')}>
-          지도 보기
-          <ArrowUpRight className="size-4 text-ink-3" aria-hidden />
-          <span className="sr-only"> ({MAP_SITE[site!].label}, 새 창)</span>
-        </a>
-      ) : (
-        <button
-          type="button"
-          onClick={() => setPicking(true)}
-          className={buttonClass('secondary', 'sm', 'shrink-0 gap-0.5')}
-        >
-          지도 보기
-          <ArrowUpRight className="size-4 text-ink-3" aria-hidden />
-        </button>
-      )}
       {picking && <MapPickSheet place={m.place} location={m.location ?? null} onClose={() => setPicking(false)} />}
     </div>
   )

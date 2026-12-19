@@ -220,7 +220,7 @@ class SettlementApiTest extends ApiTestSupport {
                 .andExpect(jsonPath("$.settlement.perPerson").value(45_000))
                 .andExpect(jsonPath("$.settlement.headcount").value(2))
                 .andExpect(jsonPath("$.settlement.shares", hasSize(1)));
-        assertThat(last("host-phone").body()).isEqualTo("정산을 고쳤어요 · 1인 45,000원");
+        assertThat(last("host-phone").body()).isEqualTo("정산을 수정했어요 · 1인 45,000원");
         assertThat(pushes.to("horang-phone")).isEmpty();
         get("/api/meetups/" + meetupId, horang).andExpect(jsonPath("$.settlement.shares", hasSize(1)));
         get("/api/me/settlements", horang).andExpect(jsonPath("$", empty()));

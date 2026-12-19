@@ -128,7 +128,7 @@ public class AccountService {
             Instant cohortUntil = MemberResponse.cohortEditableUntil(member);
             boolean signupDay = cohortUntil != null && now.isBefore(cohortUntil);
             if (member.getCohort() != req.cohort() && cohortUntil != null && !signupDay) {
-                throw ApiException.forbidden("기수는 가입한 날에만 직접 고칠 수 있어요. 교수·대학원장에게 요청해 주세요");
+                throw ApiException.forbidden("기수는 가입한 날에만 직접 수정할 수 있어요. 교수·대학원장에게 요청해 주세요");
             }
             Instant editableAt = MemberResponse.profileEditableAt(member);
             if (!signupDay && editableAt != null && now.isBefore(editableAt)) {

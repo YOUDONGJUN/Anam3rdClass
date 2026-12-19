@@ -15,7 +15,7 @@ import { applyTheme, loadPrefs, loadSchoolCode } from './lib/theme'
 import { ThemeProvider } from './theme/ThemeProvider'
 import './index.css'
 
-// 첫 화면부터 마지막 학교 색·밝기로 (index.html 스크립트가 이미 했으면 같은 값을 한 번 더 붙인다)
+// 첫 화면부터 마지막 학교 색·테마로 (index.html 스크립트가 이미 했으면 같은 값을 한 번 더 붙인다)
 applyTheme(loadPrefs(), loadSchoolCode())
 installErrorReporting()
 

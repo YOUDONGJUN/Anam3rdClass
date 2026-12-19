@@ -144,10 +144,10 @@ describe('statusView', () => {
     expect(statusView({ status: 'RECRUITING', joinable: true, minPeople: 3, ...seats }).tone).toBe('accent')
   })
 
-  it('최소 인원이 없으면 확정', () => {
+  it('최소 인원이 없어도 같은 말 (성사)', () => {
     const seats = { maxPeople: null, participantCount: 4 }
-    expect(statusView({ status: 'CONFIRMED', joinable: true, minPeople: null, ...seats }).label).toBe('확정')
-    expect(statusView({ status: 'CONFIRMED', joinable: false, minPeople: null, ...seats }).label).toBe('확정 · 마감')
+    expect(statusView({ status: 'CONFIRMED', joinable: true, minPeople: null, ...seats }).label).toBe('성사')
+    expect(statusView({ status: 'CONFIRMED', joinable: false, minPeople: null, ...seats }).label).toBe('성사 · 마감')
   })
 })
 

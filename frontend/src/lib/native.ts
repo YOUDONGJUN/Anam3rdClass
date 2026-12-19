@@ -10,7 +10,8 @@ import { PushNotifications } from '@capacitor/push-notifications'
 import { Share } from '@capacitor/share'
 import { SplashScreen } from '@capacitor/splash-screen'
 import { api } from '../api/client'
-import { confirmLeave } from './leaveGuard'
+import { androidBackAction, inAppDepth } from './backNav'
+import { confirmLeave, hasLeaveGuard } from './leaveGuard'
 import type { KakaoFeed } from './share'
 
 export const isApp = Capacitor.isNativePlatform()
@@ -37,7 +38,7 @@ export interface AppInfo {
 
 /**
  * 앱 전용 네이티브 기능 — 안드로이드: android/app/src/main/java/kr/anam3/app/AnamNativePlugin.kt,
- * 아이폰: ios/App/App/AnamNative.swift (info · appleLogin 만)
+ * 아이폰: ios/App/App/AnamNative.swift (info · appleLogin · setBackSwipe 만)
  */
 interface AnamNativePlugin {
   info(): Promise<AppInfo>
@@ -50,6 +51,8 @@ interface AnamNativePlugin {
   savePhoto(options: { data: string; mimeType: string; fileName: string }): Promise<void>
   /** 안드로이드만: 카카오톡 피드 카드로 보내기 (카카오톡의 친구 · 채팅방 고르기 화면이 뜬다) */
   kakaoShare(options: KakaoFeed): Promise<void>
+  /** 아이폰만 (1.5.1 부터): 화면 왼쪽 끝을 밀어서 뒤로 가기를 켜고 끈다 */
+  setBackSwipe(options: { enabled: boolean }): Promise<void>
 }
 
 const AnamNative = registerPlugin<AnamNativePlugin>('AnamNative')
@@ -83,6 +86,18 @@ export async function celebrateHaptic(): Promise<void> {
 export function setKeyboardBar(visible: boolean) {
   if (Capacitor.getPlatform() !== 'ios') return
   void Keyboard.setAccessoryBarVisible({ isVisible: visible }).catch(() => {})
+}
+
+let backSwipe: boolean | null = null
+
+/**
+ * 아이폰 앱: 밀어서 뒤로 가기를 켜고 끈다 (언제 켜는지는 lib/backNav.ts canSwipeBack).
+ * 바뀔 때만 앱에 알린다. 이 기능이 없는 예전 앱(1.5.0 이하)은 그냥 넘어간다
+ */
+export function setBackSwipe(enabled: boolean) {
+  if (!isIosApp || enabled === backSwipe) return
+  backSwipe = enabled
+  void AnamNative.setBackSwipe({ enabled }).catch(() => {})
 }
 
 export function appInfo(): Promise<AppInfo | null> {
@@ -350,8 +365,10 @@ export async function enablePush(onToken: (token: string) => void, { ask = true 
 // ---------------- 앱 껍데기: 시작 화면 · 상단바 · 뒤로가기 · 링크 · 알림 누르기 ----------------
 
 interface ShellHandlers {
-  /** 앱 안에서 화면 이동 (react-router navigate) */
-  navigate: (path: string) => void
+  /** 앱 안에서 화면 이동 (react-router navigate). replace: 지금 화면을 바꿔 끼운다 */
+  navigate: (path: string, options?: { replace?: boolean }) => void
+  /** 로그인했는지 (뒤로 갈 윗 화면이 달라진다) */
+  signedIn: () => boolean
   /** 앱이 켜져 있을 때 알림이 옴 → 화면 데이터를 새로 */
   onPushReceived: () => void
 }
@@ -360,7 +377,7 @@ interface ShellHandlers {
 let launchUrlHandled = false
 
 /** 앱이 켜질 때 한 번. 정리 함수를 돌려준다 */
-export function startAppShell({ navigate, onPushReceived }: ShellHandlers): () => void {
+export function startAppShell({ navigate, signedIn, onPushReceived }: ShellHandlers): () => void {
   if (!isApp) return () => {}
   const cleanups: Array<() => void> = []
   const listen = (p: Promise<{ remove: () => Promise<void> }>) => {
@@ -383,24 +400,36 @@ export function startAppShell({ navigate, onPushReceived }: ShellHandlers): () =
   observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-mode'] })
   cleanups.push(() => observer.disconnect())
 
-  // 안드로이드 뒤로가기: 열린 창 닫기 → 이전 화면 → 첫 화면이면 앱을 내린다
+  // 안드로이드 뒤로가기 (버튼 · 가장자리 밀기): 규칙은 lib/backNav.ts androidBackAction
   listen(
-    App.addListener('backButton', ({ canGoBack }) => {
+    App.addListener('backButton', () => {
       // 창 안에서 연 창(후기 창 → 신고 창)이면 맨 위 창만 닫는다
       const dialogs = document.querySelectorAll<HTMLDialogElement>('dialog[open]')
-      const dialog = dialogs[dialogs.length - 1]
-      if (dialog) {
-        dialog.close()
-        return
+      const screen = {
+        pathname: window.location.pathname,
+        depth: inAppDepth(),
+        dialogOpen: dialogs.length > 0,
+        guarded: hasLeaveGuard(),
+        signedIn: signedIn(),
       }
-      if (!confirmLeave()) return // 쓰던 내용이 있으면 묻는다
-      const path = window.location.pathname
-      if (path === '/' || path === '/welcome') {
-        void App.minimizeApp()
-      } else if (canGoBack) {
-        window.history.back()
-      } else {
-        navigate('/')
+      let action = androidBackAction(screen)
+      if (action.kind === 'ask-leave') {
+        if (!confirmLeave()) return // 쓰던 내용이 있으면 묻는다
+        action = androidBackAction({ ...screen, askedLeave: true })
+      }
+      switch (action.kind) {
+        case 'close-dialog':
+          dialogs[dialogs.length - 1].close()
+          return
+        case 'minimize':
+          void App.minimizeApp()
+          return
+        case 'history':
+          window.history.back()
+          return
+        case 'navigate':
+          navigate(action.to, { replace: true })
+          return
       }
     }),
   )

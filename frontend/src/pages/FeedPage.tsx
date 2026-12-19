@@ -331,9 +331,10 @@ export function FeedPage() {
                 }
                 action={
                   <div className="flex flex-wrap justify-center gap-2">
+                    {/* 모바일은 바로 아래 하단 메뉴의 가운데 [+ 열기]가 같은 버튼이라 빼고(겹쳐 가려졌다), 넓은 화면에서만 */}
                     <Link
                       to={federated ? '/meetups/new?audience=ALL' : '/meetups/new'}
-                      className={buttonClass('primary')}
+                      className={buttonClass('primary', 'md', 'max-lg:hidden')}
                     >
                       <Plus className="size-4" strokeWidth={2.6} aria-hidden />
                       {federated ? '연합 3교시 열기' : '3교시 열기'}

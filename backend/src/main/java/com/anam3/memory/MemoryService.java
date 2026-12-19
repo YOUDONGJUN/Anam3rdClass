@@ -247,7 +247,7 @@ public class MemoryService {
         Memory memory = memories.findById(memoryId)
                 .orElseThrow(() -> ApiException.notFound("추억을 찾을 수 없어요"));
         if (!canDelete(memory, viewer)) {
-            throw ApiException.forbidden("올린 원우만 지울 수 있어요");
+            throw ApiException.forbidden("올린 원우만 삭제할 수 있어요");
         }
         remove(List.of(memory));
     }

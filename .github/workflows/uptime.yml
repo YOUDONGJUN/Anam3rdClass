@@ -2,9 +2,12 @@ name: 서비스 상태 확인
 
 # 15분마다 운영 서버가 대답하는지 본다. 세 번 다 대답이 없으면 이슈를 열고(알림 메일이 간다),
 # 다시 대답하면 그 이슈를 닫는다. 비밀 값은 필요 없다.
+# DB 는 3시간마다 따로 본다 — 부를 때마다 잠든 DB(Neon)를 깨워 요금이 드니 자주 보지 않는다.
+# (2026-12 DB 가 무료 한도를 넘겨 멈췄을 때 서버 확인만으로는 몰랐다)
 on:
   schedule:
     - cron: '*/15 * * * *'
+    - cron: '7 */3 * * *' # 서버 + DB
   workflow_dispatch:
 
 permissions:
@@ -18,10 +21,13 @@ jobs:
   check:
     name: 운영 서버 응답
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     env:
       URL: https://anam3.onrender.com/api/health
+      DB_URL: https://anam3.onrender.com/api/health/db
       TITLE: '🚨 운영 서버가 대답하지 않아요'
+      DB_TITLE: '🚨 DB 가 대답하지 않아요'
+      CHECK_DB: ${{ github.event_name == 'workflow_dispatch' || github.event.schedule == '7 */3 * * *' }}
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
@@ -36,18 +42,45 @@ jobs:
           done
           echo "up=false" >> "$GITHUB_OUTPUT"
 
-      - name: 대답이 없으면 이슈 열기
-        if: steps.ping.outputs.up == 'false'
+      # 서버가 살아 있을 때만 본다 (서버가 죽었으면 위 이슈로 충분하다)
+      - name: DB 응답 확인 (2번까지)
+        id: db
+        if: env.CHECK_DB == 'true' && steps.ping.outputs.up == 'true'
         run: |
-          open=$(gh issue list --state open --search "\"$TITLE\" in:title" --json number --jq '.[0].number')
+          for i in 1 2; do
+            # 잠든 DB 가 깨는 데 몇 초 걸린다. 멈춘 DB 는 서버가 1분쯤 기다리다 503 을 준다
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 90 "$DB_URL" || true)
+            echo "시도 $i: $code"
+            if [ "$code" = "200" ]; then echo "up=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+            sleep 20
+          done
+          echo "up=false" >> "$GITHUB_OUTPUT"
+
+      - name: 대답이 없으면 이슈 열기
+        if: steps.ping.outputs.up == 'false' || steps.db.outputs.up == 'false'
+        env:
+          SERVER_UP: ${{ steps.ping.outputs.up }}
+        run: |
+          if [ "$SERVER_UP" = "false" ]; then
+            t="$TITLE"; u="$URL"; what="Render 대시보드(로그 · 배포)를 확인해 주세요"
+          else
+            t="$DB_TITLE"; u="$DB_URL"; what="Neon 콘솔에서 DB 가 멈췄는지(Suspended) · 요금 한도를 넘었는지 확인해 주세요. 앱은 \"서버에 잠깐 문제가 생겼어요\"를 보여 주고 있어요"
+          fi
+          open=$(gh issue list --state open --search "\"$t\" in:title" --json number --jq '.[0].number')
           if [ -z "$open" ]; then
-            gh issue create --title "$TITLE" --body "$(date -u '+%Y-%m-%d %H:%M UTC') 부터 $URL 이 대답하지 않아요. Render 대시보드(로그 · 배포)를 확인해 주세요. 다시 대답하면 이 이슈는 저절로 닫혀요."
+            gh issue create --title "$t" --body "$(date -u '+%Y-%m-%d %H:%M UTC') 부터 $u 이 대답하지 않아요. $what. 다시 대답하면 이 이슈는 저절로 닫혀요."
           fi
           exit 1
 
       - name: 다시 대답하면 이슈 닫기
         if: steps.ping.outputs.up == 'true'
+        env:
+          DB_UP: ${{ steps.db.outputs.up }}
         run: |
-          for n in $(gh issue list --state open --search "\"$TITLE\" in:title" --json number --jq '.[].number'); do
-            gh issue close "$n" --comment "$(date -u '+%Y-%m-%d %H:%M UTC') 다시 대답해요 ✅"
+          titles=("$TITLE")
+          [ "$DB_UP" = "true" ] && titles+=("$DB_TITLE")
+          for t in "${titles[@]}"; do
+            for n in $(gh issue list --state open --search "\"$t\" in:title" --json number --jq '.[].number'); do
+              gh issue close "$n" --comment "$(date -u '+%Y-%m-%d %H:%M UTC') 다시 대답해요 ✅"
+            done
           done

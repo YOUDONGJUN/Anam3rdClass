@@ -24,10 +24,10 @@ import { RankingPage } from './pages/RankingPage'
 import { PrivacyPage, TermsGate, TermsPage } from './pages/TermsPages'
 import { WelcomePage } from './pages/WelcomePage'
 
-/** 로그인 상태를 확인하는 동안. 서버가 잠들어 있으면 깨우는 중, 인터넷이 안 되면 그렇다고 알려준다 */
+/** 로그인 상태를 확인하는 동안. 늦으면 늦다고, 인터넷이 안 되거나 서버에 문제가 있으면 그렇다고 알려준다 */
 function BootSplash() {
   const slow = useSlowServer()
-  const { offline, retry } = useAuth()
+  const { offline, serverDown, retry } = useAuth()
   return (
     <div className="flex min-h-dvh flex-col items-center justify-center gap-5 px-6 text-center">
       <span className="flex size-14 items-center justify-center rounded-full bg-accent text-2xl font-black text-on-accent">3</span>
@@ -39,8 +39,16 @@ function BootSplash() {
             다시 시도
           </Button>
         </div>
+      ) : serverDown ? (
+        <div className="flex flex-col items-center gap-3">
+          <p className="text-[15px] font-semibold text-ink">서버에 잠깐 문제가 생겼어요</p>
+          <p className="text-sm text-ink-3">계속 다시 시도하고 있어요. 고쳐지면 저절로 들어가요</p>
+          <Button variant="secondary" onClick={retry}>
+            다시 시도
+          </Button>
+        </div>
       ) : (
-        <Spinner label={slow ? '서버를 깨우는 중이에요. 최대 1분 걸릴 수 있어요' : '들어가는 중'} />
+        <Spinner label={slow ? '서버가 평소보다 늦게 답하고 있어요. 잠시만 기다려 주세요' : '들어가는 중'} />
       )}
     </div>
   )

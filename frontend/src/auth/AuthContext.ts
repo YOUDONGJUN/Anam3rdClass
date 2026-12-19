@@ -13,6 +13,8 @@ export interface AuthState {
   clearNotice: () => void
   /** 들어가는 중인데 인터넷이 안 될 때 (스피너 대신 안내와 다시 시도) */
   offline: boolean
+  /** 들어가는 중인데 서버가 연달아 오류를 낼 때 (스피너 대신 안내와 다시 시도) */
+  serverDown: boolean
   retry: () => void
 }
 

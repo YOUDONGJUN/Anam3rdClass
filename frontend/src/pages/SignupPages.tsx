@@ -44,11 +44,11 @@ async function startEmailFlow(purpose: 'signup' | 'password', presetEmail: strin
   return progress
 }
 
-/** 무료 서버가 잠들어 있으면 깨우는 데 1분까지 걸린다 — 로딩만 보이지 않게 */
+/** 서버가 늦게 답하면 로딩만 보이지 않게 알린다 */
 function SlowNote() {
   const slow = useSlowServer()
   if (!slow) return null
-  return <p className="mb-4 rounded-xl bg-surface-2 px-4 py-3 text-sm text-ink-2">서버를 깨우는 중이에요. 최대 1분 걸릴 수 있어요</p>
+  return <p className="mb-4 rounded-xl bg-surface-2 px-4 py-3 text-sm text-ink-2">서버가 평소보다 늦게 답하고 있어요. 잠시만 기다려 주세요</p>
 }
 
 function AuthFrame({

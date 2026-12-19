@@ -12,7 +12,7 @@ export function useNow(intervalMs = 30_000): Date {
   return now
 }
 
-/** 서버 응답이 3.5초 넘게 늦어지는 중인지 (무료 서버 깨우는 중) */
+/** 서버 응답이 3.5초 넘게 늦어지는 중인지 */
 export function useSlowServer(): boolean {
   return useSyncExternalStore(subscribeSlow, isSlowNow, () => false)
 }

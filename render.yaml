@@ -61,5 +61,5 @@ services:
         sync: false
       - key: APPLE_PRIVATE_KEY # 그 키의 .p8 파일 내용 그대로
         sync: false
-      - key: ANDROID_CERT_SHA256 # 앱 서명 인증서 SHA-256 (쉼표로 여러 개) — 공유 링크를 앱으로
+      - key: ANDROID_CERT_SHA256 # 더 믿을 앱 서명 인증서 SHA-256 (쉼표로 여러 개). Play 앱 서명 키 · 업로드 키는 application.yml 에 이미 있다
         sync: false

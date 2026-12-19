@@ -16,12 +16,14 @@
 | 카카오 앱 ID (숫자) | 카카오 디벨로퍼스 › 앱 › 앱 키 화면 위쪽 | Render 환경변수 `KAKAO_APP_ID` |
 | 카카오 Android 플랫폼 | 카카오 디벨로퍼스 › 앱 › 플랫폼 › Android | 패키지명 `kr.anam3.app`, 키 해시 (아래) |
 | 심사용 계정 | 아무 이메일·비밀번호 (8자 이상) | Render 환경변수 `REVIEW_EMAIL`, `REVIEW_PASSWORD` |
-| 앱 서명 인증서 SHA-256 | Play Console › 앱 무결성 › 앱 서명 (앱 서명 키 · 업로드 키 둘 다) | Render 환경변수 `ANDROID_CERT_SHA256` (쉼표로 여러 개) |
+| 앱 서명 인증서 SHA-256 | Play Console › Google Play로 보호됨 › Play 앱 서명 (앱 서명 키 · 업로드 키 둘 다) | `application.yml` 의 `app.android.cert-sha256` 에 이미 넣음. 키가 늘면 Render `ANDROID_CERT_SHA256` |
 
 카카오 키 해시는 서명 키마다 하나씩 넣어요:
 - 이 PC 디버그 키 (직접 설치하는 APK): `mJ4R2XhcsfzbWuZcukxdHpA4DDk=` (2026-11-27 새로 만든 `~/.android/debug.keystore`)
   - 카카오 네이티브 앱 키 없이 빌드한 APK 는 카카오 로그인 창(웹)으로 로그인해서 키 해시가 없어도 돼요
-- 업로드 키 · Play 앱 서명 키: Play Console › 앱 무결성에 나오는 SHA-1 을 base64 로 바꾼 값
+- **Play 앱 서명 키 (스토어에서 받은 앱): `CTNDmmJq4muPvVmL7sLNWnXZYas=`** — 없으면 스토어 앱에서 카카오톡 로그인 · 공유가 실패해요
+- 업로드 키 (`anam3-upload.jks`, 이 PC 에서 만든 release 빌드): `YMci9eI2ry4wlBQUn0Izh/e0nz8=`
+- 다른 키: Play Console › Google Play로 보호됨 › Play 앱 서명에 나오는 SHA-1 을 base64 로 바꾼 값
   (`python -c "import base64;print(base64.b64encode(bytes.fromhex('SHA1을 콜론 빼고')).decode())"`)
 
 ## 2. 업로드 키 만들기 (한 번만 · 잃어버리지 않게 따로 보관)

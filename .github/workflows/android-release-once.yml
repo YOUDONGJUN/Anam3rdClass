@@ -1,0 +1,44 @@
+name: 안드로이드 1.5.0 예약 업로드
+
+# 업로드 키 재설정(2026-12-21 09:56 UTC 부터 유효)을 기다렸다가 1.5.0 을 Play 프로덕션에 한 번 올린다.
+# 예약이 가끔 건너뛰어져서 세 번 잡아 두고, 이미 올렸으면 아무것도 안 한다. 올린 뒤에는 스스로 꺼진다.
+# 다 끝나면 이 파일은 지워도 된다.
+on:
+  schedule:
+    - cron: '0 11 21 12 *' # 12/21 20:00 KST
+    - cron: '0 23 21 12 *' # 12/22 08:00 KST (다시)
+    - cron: '0 11 22 12 *' # 12/22 20:00 KST (다시)
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+jobs:
+  dispatch:
+    name: 안드로이드 Play 업로드 시작
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: 올해 · 이미 올렸는지 확인
+        id: check
+        run: |
+          if [ "$(date -u +%Y)" != "2026" ]; then echo "2026 년에만 돈다"; echo "go=no" >> "$GITHUB_OUTPUT"; exit 0; fi
+          done=$(gh run list --workflow android-release.yml --status success --created '>=2026-12-21' --json databaseId --jq 'length')
+          if [ "$done" != "0" ]; then echo "이미 올렸어요"; echo "go=no" >> "$GITHUB_OUTPUT"; exit 0; fi
+          running=$(gh run list --workflow android-release.yml --status in_progress --json databaseId --jq 'length')
+          if [ "$running" != "0" ]; then echo "올리는 중이에요"; echo "go=no" >> "$GITHUB_OUTPUT"; exit 0; fi
+          echo "go=yes" >> "$GITHUB_OUTPUT"
+
+      - name: 업로드 워크플로 돌리기
+        if: steps.check.outputs.go == 'yes'
+        run: |
+          gh workflow run android-release.yml --ref main \
+            -f track=production \
+            -f notes='공유 링크를 누르면 앱에서 바로 열리고, 카카오톡 공유와 진동 반응을 넣었어요'
+          echo "안드로이드 Play 업로드를 시작했어요" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 다 올렸으면 이 예약 끄기
+        if: steps.check.outputs.go == 'no' && github.event_name == 'schedule'
+        run: gh workflow disable android-release-once.yml || true

@@ -1,0 +1,64 @@
+name: iOS 심사 제출
+
+# App Store Connect 에 올라간 빌드로 버전을 준비하고(만들기 · 빌드 붙이기 · 출시 노트) 심사에 제출한다. 승인되면 자동 출시.
+# 손으로 돌린다: GitHub › Actions › iOS 심사 제출 › Run workflow
+#   — "iOS 앱스토어 업로드"가 끝나고 빌드 처리(10~30분)가 끝난 뒤 (docs/ios-release.md 3장)
+# Secrets 는 iOS 앱스토어 업로드와 같은 ASC_KEY_ID · ASC_ISSUER_ID · ASC_KEY_P8 (키 권한이 App Manager 이상이어야 제출돼요)
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '앱 버전 (비우면 project.pbxproj 의 MARKETING_VERSION)'
+        required: false
+        default: ''
+      notes:
+        description: '출시 노트 (한국어)'
+        required: true
+        default: '더 안정적으로 고쳤어요'
+      notes_en:
+        description: '출시 노트 (영어 · 다른 언어)'
+        required: true
+        default: 'Bug fixes and improvements.'
+      submit:
+        description: '심사에 제출 (끄면 준비만)'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-submit
+  cancel-in-progress: false
+
+jobs:
+  submit:
+    name: 버전 준비 · 심사 제출
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: 버전 정하기
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          v="$INPUT_VERSION"
+          if [ -z "$v" ]; then
+            v=$(grep -m1 -oE 'MARKETING_VERSION = [0-9.]+' frontend/ios/App/App.xcodeproj/project.pbxproj | awk '{print $3}')
+          fi
+          [[ "$v" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]] || { echo "::error::버전 형식이 이상해요: '$v'"; exit 1; }
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+          echo "버전: $v"
+      - name: App Store Connect 에서 준비 · 제출
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          BUNDLE_ID: kr.anam3.app
+          NOTES_KO: ${{ inputs.notes }}
+          NOTES_EN: ${{ inputs.notes_en }}
+          SUBMIT: ${{ inputs.submit }}
+        run: node .github/scripts/asc-submit.mjs
